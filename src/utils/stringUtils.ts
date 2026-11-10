@@ -3,10 +3,10 @@ export function toNormalCase(str: string) {
   return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
 }
 
-export function getObjectKeysAsNumbers(obj: Record<number, unknown>): number[] {
+export function objectKeysAsNumbers(obj: Record<number, unknown>): number[] {
   return Object.keys(obj).map(key => Number(key))
 }
 
-export function getObjectEntriesWithNumberKeys<T>(obj: Record<number, T>): [number, T][] {
+export function objectEntriesWithNumberKeys<T>(obj: Record<number, T>): [number, T][] {
   return Object.entries(obj).map(([key, value]) => [Number(key), value])
 }

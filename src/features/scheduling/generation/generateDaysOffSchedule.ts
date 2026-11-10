@@ -1,6 +1,6 @@
 
-import { getUseAttendeeListOptions } from "@/hooks/attendees/useAttendeeList";
-import { getUseSessionOptions } from "@/hooks/sessions/useSession";
+import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
+import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import { StaffAttendee, AdminAttendee, Session, CounselorAttendee, DaysOffSchedule } from "@/types/sessions/sessionTypes";
 import { groupBy } from "@/utils/data/groupBy";
 import shuffle from "@/utils/data/shuffle";
@@ -16,8 +16,8 @@ export default function useGenerateDaysOffSchedule() {
     mutationFn: async (req: UseGenerateDaysOffScheduleRequest, { client }) => {
       const { sessionId } = req;
 
-      const session = await client.ensureQueryData(getUseSessionOptions(sessionId));
-      const counselors = (await client.ensureInfiniteQueryData(getUseAttendeeListOptions(sessionId, {
+      const session = await client.ensureQueryData(sessionQueryOptions(sessionId));
+      const counselors = (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId, {
         where: [{ fieldPath: "role", operation: "in", value: ["STAFF", "ADMIN"] }],
       }))).pages.flatMap(page => page.docs) as CounselorAttendee[];
 

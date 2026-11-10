@@ -1,10 +1,10 @@
-import { getUseSessionOptions } from "@/hooks/sessions/useSession";
+import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import {
   useAddAttendeesModalActions,
   useSelectedAttendeeIds,
 } from "./AddAttendeesModalStore";
-import { getUsePersonDirectoryOptions } from "@/hooks/people/usePersonDirectory";
-import { getObjectEntriesWithNumberKeys } from "@/utils/stringUtils";
+import { personDirectoryQueryOptions } from "@/hooks/people/usePersonDirectory";
+import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
 import { getFullName, isAttendeeRole } from "@/types/people/personUtils";
 import { useMemo } from "react";
 import { Button, MultiSelect } from "@mantine/core";
@@ -22,12 +22,12 @@ export default function SelectAttendeesScreen({
     useAddAttendeesModalActions();
 
   const [sessionQuery, personDirectoryQuery] = useSuspenseQueries({
-    queries: [getUseSessionOptions(sessionId), getUsePersonDirectoryOptions()],
+    queries: [sessionQueryOptions(sessionId), personDirectoryQueryOptions()],
   });
 
   const potentialSessionAttendees = useMemo(() => {
     return Object.fromEntries(
-      getObjectEntriesWithNumberKeys(personDirectoryQuery.data).filter(
+      objectEntriesWithNumberKeys(personDirectoryQuery.data).filter(
         ([personId, person]) =>
           isAttendeeRole(person.role) &&
           !attendeeIds(sessionQuery.data).includes(personId),
@@ -41,7 +41,7 @@ export default function SelectAttendeesScreen({
         classNames={{
           root: "w-full",
         }}
-        data={getObjectEntriesWithNumberKeys(potentialSessionAttendees).map(
+        data={objectEntriesWithNumberKeys(potentialSessionAttendees).map(
           ([personId, person]) => ({
             value: personId,
             label: getFullName(person.name),

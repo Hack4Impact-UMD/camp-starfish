@@ -10,10 +10,10 @@ import {
   useAdditionalCamperData,
 } from "./AddAttendeesModalStore";
 import { AGE_GROUPS, AgeGroup } from "@/types/sessions/sessionTypes";
-import { getUsePersonDirectoryOptions } from "@/hooks/people/usePersonDirectory";
+import { personDirectoryQueryOptions } from "@/hooks/people/usePersonDirectory";
 import { getFullName } from "@/types/people/personUtils";
 import { Button, NumberInput, Select, Table } from "@mantine/core";
-import { getObjectKeysAsNumbers } from "@/utils/stringUtils";
+import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { useMemo } from "react";
 import { Name } from "@/types/people/personTypes";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -30,10 +30,10 @@ export default function InputCamperDataScreen() {
   const { prevStep, nextStep, setAgeGroup, setBunk } =
     useAddAttendeesModalActions();
 
-  const personDirectoryQuery = useSuspenseQuery(getUsePersonDirectoryOptions());
+  const personDirectoryQuery = useSuspenseQuery(personDirectoryQueryOptions());
 
   const data: InputCamperDataTableRow[] = useMemo(() => {
-    const camperIds = getObjectKeysAsNumbers(additionalCamperData);
+    const camperIds = objectKeysAsNumbers(additionalCamperData);
     return camperIds.map((camperId) => ({
       camperId,
       name: personDirectoryQuery.data[camperId].name,

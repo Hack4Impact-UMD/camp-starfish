@@ -1,21 +1,27 @@
 "use client";
 
 import { Box } from "@mantine/core";
-import { ActivityWithAssignments } from "@/types/scheduling/schedulingTypes";
-import { Attendee, SchedulingSection } from "@/types/sessions/sessionTypes";
+import { Attendee } from "@/types/sessions/sessionTypes";
 import { isIndividualActivityAssignments } from "@/types/scheduling/schedulingTypeGuards";
 import { getActivityName } from "@/types/scheduling/schedulingUtils";
 import { getFullName } from "@/types/people/personUtils";
 import {
-  AttendeeGroups,
+  getAttendeeGroups,
   getAttendeeName,
 } from "@/features/scheduling/generation/schedulingUtils";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import {
+  useSuspenseInfiniteQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
+import activityQueryOptions from "@/features/scheduling/activityManagement/hooks/activityQueryOptions";
 
 interface ActivityGridCellProps {
-  activity: ActivityWithAssignments;
-  blockId: string;
-  section: SchedulingSection;
-  attendeeGroups: AttendeeGroups;
+  sessionId: string;
+  sectionId: string;
+  blockId: UUIDV4;
+  activityId: UUIDV4;
 }
 
 interface BunkRosterProps {
@@ -44,8 +50,18 @@ function BunkRoster(props: BunkRosterProps) {
 }
 
 export default function ActivityGridCell(props: ActivityGridCellProps) {
-  const { activity, blockId, section, attendeeGroups } = props;
-  const { campers, staff, admins, attendeesById, campersByBunk, staffByBunk } =
+  const { sessionId, sectionId, blockId, activityId } = props;
+
+  const activityQuery = useSuspenseQuery(
+    activityQueryOptions({ sessionId, sectionId, blockId, activityId }),
+  );
+  const activity = activityQuery.data;
+
+  const attendeesQuery = useSuspenseInfiniteQuery(
+    attendeeListQueryOptions(sessionId),
+  );
+  const attendeeGroups = getAttendeeGroups(attendeesQuery.data);
+  const { attendeesById, campersByBunk, staffByBunk } =
     attendeeGroups;
 
   return (

@@ -13,7 +13,7 @@ import useCreateSection from "@/hooks/sections/useCreateSection";
 import useUpdateSection from "@/hooks/sections/useUpdateSection";
 import useDeleteSection from "@/hooks/sections/useDeleteSection";
 import { Section, SectionType } from "@/types/sessions/sessionTypes";
-import useSection from "@/hooks/sections/useSection";
+import { sectionQueryOptions } from "@/hooks/sections/useSection";
 import { modals } from "@mantine/modals";
 import ErrorPage from "@/app/error";
 import LoadingAnimation from "./LoadingAnimation";
@@ -21,6 +21,7 @@ import {
   getFullSectionTypeName,
   sectionTypes,
 } from "@/types/sessions/sessionUtils";
+import { useQuery } from "@tanstack/react-query";
 
 type EditSectionModalProps =
   | {
@@ -38,7 +39,7 @@ type EditSectionModalProps =
 
 export function EditSectionModal(props: EditSectionModalProps) {
   const { sessionId, sectionId, initialStartDate, initialEndDate } = props;
-  const sectionQuery = useSection(sessionId, sectionId);
+  const sectionQuery = useQuery({...sectionQueryOptions(sessionId, sectionId ?? ""), enabled: !!sectionId})
 
   if (sectionQuery.isError) {
     return <ErrorPage error={sectionQuery.error} />;
