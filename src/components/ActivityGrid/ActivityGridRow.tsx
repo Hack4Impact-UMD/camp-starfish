@@ -1,14 +1,5 @@
-import { Block } from "@/types/scheduling/schedulingTypes";
-import { SchedulingSection } from "@/types/sessions/sessionTypes";
-import { AttendeeGroups } from "@/features/scheduling/generation/schedulingUtils";
-import {
-  Text,
-  ActionIcon,
-  ScrollArea,
-  Badge,
-  Menu,
-} from "@mantine/core";
-import ActivityGridCell from "@/components/ActivityGridCell";
+import { Text, ActionIcon, ScrollArea, Badge, Menu } from "@mantine/core";
+import ActivityGridCell from "@/components/ActivityGrid/ActivityGridCell";
 import {
   MdAdd,
   MdChevronLeft,
@@ -22,20 +13,24 @@ import { UUIDV4 } from "@/types/utils/idTypes";
 import { objectKeys } from "@/utils/types/typeUtils";
 import moment from "moment";
 import openEditBlockModal from "@/features/scheduling/blockManagement/components/EditBlockModal";
-import openConfirmationModal from "./modals/ConfirmationModal";
 import useDeleteBlock from "@/features/scheduling/blockManagement/hooks/useDeleteBlock";
 import useNotifications from "@/features/notifications/useNotifications";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import blockQueryOptions from "@/features/scheduling/blockManagement/hooks/blockQueryOptions";
+import openConfirmationModal from "../modals/ConfirmationModal";
 
 interface ActivityGridRowProps {
-  block: Block;
+  sessionId: string;
+  sectionId: string;
   blockId: UUIDV4;
   index: string;
-  section: SchedulingSection;
-  attendeeGroups: AttendeeGroups;
 }
 
 export default function ActivityGridRow(props: ActivityGridRowProps) {
-  const { block, blockId, index, section, attendeeGroups } = props;
+  const { sessionId, sectionId, blockId, index } = props;
+
+  const blockQuery = useSuspenseQuery(blockQueryOptions({ sessionId, sectionId, blockId }));
+  const block = blockQuery.data;
 
   const notifications = useNotifications();
 
@@ -61,8 +56,8 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
               onClick={() =>
                 openEditBlockModal({
                   mode: "UPDATE",
-                  sessionId: section.sessionId,
-                  sectionId: section.id,
+                  sessionId,
+                  sectionId,
                   blockId,
                 })
               }
@@ -77,7 +72,7 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
                 openConfirmationModal({
                   title: `Are you sure you want to delete "Block ${index}"`,
                   message: "This will also delete all activities and preferences info associated with this block.",
-                  onConfirm: () => deleteBlockMutation.mutate({ sessionId: section.sessionId, sectionId: section.id, blockId }, { onError: (error) => notifications.error(error.message, `Failed to delete "Block ${index}"`) })
+                  onConfirm: () => deleteBlockMutation.mutate({ sessionId, sectionId, blockId }, { onError: (error) => notifications.error(error.message, `Failed to delete "Block ${index}"`) })
                 })
               }
               aria-label={`Delete Block ${index}`}
@@ -104,8 +99,8 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
         size="xs"
         onClick={() =>
           openCreateActivityModal({
-            sessionId: section.sessionId,
-            sectionId: section.id,
+            sessionId,
+            sectionId,
             blockId,
           })
         }
@@ -133,26 +128,23 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
               gridTemplateColumns: `repeat(${2 * objectKeys(block.activities).length}, max-content)`,
             }}
           >
-            {objectKeys(block.activities).map((activityId, i) => {
-              const activity = block.activities[activityId];
-              return (
-                <div
-                  key={i}
-                  className="grid grid-cols-subgrid grid-rows-subgrid row-start-1 row-end-4"
-                  style={{
-                    gridColumnStart: 2 * i + 1,
-                    gridColumnEnd: 2 * i + 3,
-                  }}
-                >
-                  <ActivityGridCell
-                    activity={activity}
-                    blockId={blockId}
-                    section={section}
-                    attendeeGroups={attendeeGroups}
-                  />
-                </div>
-              );
-            })}
+            {objectKeys(block.activities).map((activityId, i) => (
+              <div
+                key={i}
+                className="grid grid-cols-subgrid grid-rows-subgrid row-start-1 row-end-4"
+                style={{
+                  gridColumnStart: 2 * i + 1,
+                  gridColumnEnd: 2 * i + 3,
+                }}
+              >
+                <ActivityGridCell
+                  sessionId={sessionId}
+                  sectionId={sectionId}
+                  blockId={blockId}
+                  activityId={activityId}
+                />
+              </div>
+            ))}
           </div>
         )}
       </ScrollArea>

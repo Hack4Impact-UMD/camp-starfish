@@ -7,7 +7,7 @@ import {
   useAdditionalStaffData,
   useSelectedAttendeeIds,
 } from "./AddAttendeesModalStore";
-import { getUseSessionOptions } from "@/hooks/sessions/useSession";
+import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ConfirmationModalContent } from "../modals/ConfirmationModal";
 import useCreateAttendees from "@/hooks/attendees/useCreateAttendees";
@@ -16,7 +16,7 @@ import {
   CreateCamperAttendeeRequest,
   CreateStaffAttendeeRequest,
 } from "@/hooks/attendees/types";
-import { getObjectKeysAsNumbers } from "@/utils/stringUtils";
+import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { MdCheckCircle } from "react-icons/md";
 
 interface ConfirmationScreenProps {
@@ -31,7 +31,7 @@ export default function ConfirmationScreen(props: ConfirmationScreenProps) {
   const additionalStaffData = useAdditionalStaffData();
   const { prevStep, nextStep } = useAddAttendeesModalActions();
 
-  const sessionQuery = useSuspenseQuery(getUseSessionOptions(sessionId));
+  const sessionQuery = useSuspenseQuery(sessionQueryOptions(sessionId));
 
   const createAttendeesMutation = useCreateAttendees();
 
@@ -52,8 +52,8 @@ export default function ConfirmationScreen(props: ConfirmationScreenProps) {
     const validatedAdditionalStaffData =
       additionalStaffDataValidationResult.data;
 
-    const camperIds = getObjectKeysAsNumbers(validatedAdditionalCamperData);
-    const staffIds = getObjectKeysAsNumbers(validatedAdditionalStaffData);
+    const camperIds = objectKeysAsNumbers(validatedAdditionalCamperData);
+    const staffIds = objectKeysAsNumbers(validatedAdditionalStaffData);
     const adminIds = selectedAttendeeIds.filter(
       (attendeeId) =>
         !camperIds.includes(attendeeId) && !staffIds.includes(attendeeId),

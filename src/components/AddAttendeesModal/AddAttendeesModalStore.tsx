@@ -5,7 +5,7 @@ import {
   CamperAttendee,
   StaffAttendee,
 } from "@/types/sessions/sessionTypes";
-import { getObjectEntriesWithNumberKeys } from "@/utils/stringUtils";
+import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
 import { createStore, StoreApi, useStore } from "zustand";
 import { z } from "zod";
 import { createContext, useContext, useState } from "react";
@@ -125,7 +125,7 @@ export default function AddAttendeesModalStoreProvider({
                   (a) => a !== attendeeId,
                 ),
                 additionalCamperData: Object.fromEntries(
-                  getObjectEntriesWithNumberKeys(
+                  objectEntriesWithNumberKeys(
                     state.additionalCamperData,
                   ).filter(([camperId, _camper]) => camperId !== attendeeId),
                 ),
@@ -136,9 +136,9 @@ export default function AddAttendeesModalStoreProvider({
                   (a) => a !== attendeeId,
                 ),
                 additionalStaffData: Object.fromEntries(
-                  getObjectEntriesWithNumberKeys(
-                    state.additionalStaffData,
-                  ).filter(([stafferId, _staffer]) => stafferId !== attendeeId),
+                  objectEntriesWithNumberKeys(state.additionalStaffData).filter(
+                    ([stafferId, _staffer]) => stafferId !== attendeeId,
+                  ),
                 ),
               }));
             case "ADMIN":

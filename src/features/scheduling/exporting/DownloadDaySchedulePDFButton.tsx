@@ -14,7 +14,6 @@ import { Button } from "@mantine/core";
 import useNotifications from "@/features/notifications/useNotifications";
 import { MdOpenInNew } from "react-icons/md";
 import { isBundleSectionSchedule } from "@/types/scheduling/schedulingTypeGuards";
-import { getAttendeeGroups } from "@/features/scheduling/generation/schedulingUtils";
 import useProgramAreaBatch from "@/hooks/programAreas/useProgramAreaBatch";
 import { Moment } from "moment";
 
@@ -97,7 +96,11 @@ function DownloadDaySchedulePDFButtonContent(
   const { attendees, section, schedule, freeplay, programAreas } = props;
 
   const { admins, staff, campers } = useMemo(
-    () => getAttendeeGroups(attendees),
+    () => ({
+      staff: attendees.filter(att => att.role === "STAFF"),
+      admins: attendees.filter(att => att.role === "ADMIN"),
+      campers: attendees.filter(att => att.role === "CAMPER")
+    }),
     [attendees],
   );
 

@@ -10,7 +10,7 @@ export async function getFullPersonDirectory(): Promise<Omit<PersonDirectory, 'p
   return fullDirectory;
 }
 
-export function getUsePersonDirectoryOptions() {
+export function personDirectoryQueryOptions() {
   return queryOptions({
     queryKey: ['person-directory'],
     queryFn: getFullPersonDirectory,
@@ -18,5 +18,5 @@ export function getUsePersonDirectoryOptions() {
 }
 
 export default function usePersonDirectory() {
-  return useQuery(getUsePersonDirectoryOptions());
+  return useQuery(personDirectoryQueryOptions());
 }
