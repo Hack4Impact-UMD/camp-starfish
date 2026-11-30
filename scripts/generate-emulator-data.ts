@@ -1,9 +1,11 @@
 import { faker } from "@faker-js/faker";
-import { Admin, Camper, Gender, Name, Parent, Photographer, Staff } from "@/types/users/userTypes";
-import { Album } from "@/types/albums/albumTypes";
+import { Admin, Camper, Gender, Name, Staff } from "@/types/people/personTypes";
 import { CommonSection, SchedulingSection, Section, Session } from "@/types/sessions/sessionTypes";
 import { BundleActivityWithAssignments, BundleBlock, BundleSectionSchedule, BunkJamboreeActivityWithAssignments, BunkJamboreeBlock, BunkJamboreeSectionSchedule, NonBunkJamboreeActivityWithAssignments, NonBunkJamboreeBlock, NonBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypes";
 import moment from "moment";
+import { v4 } from "uuid";
+import { asTimeOnlyMoment } from "@/utils/timeUtils";
+import { emptyAttendeeIds } from "@/types/sessions/sessionUtils";
 
 export function resetFaker() {
   faker.seed(0);
@@ -57,45 +59,8 @@ export function generateCamper(): Camper {
     role: "CAMPER",
     dateOfBirth: moment(faker.date.birthdate({ mode: 'age', min: 7, max: 18 }).toISOString()),
     gender: generateGender(),
-    ...(faker.datatype.boolean() ? { email: faker.internet.email() } : {}),
-    uid: faker.string.alphanumeric(28),
     nonoListIds: [],
-    parentIds: [],
-    photoPermissions: faker.number.float() < 0.5 ? "PUBLIC" : "PRIVATE"
   }
-}
-
-export function generateParent(): Parent {
-  return {
-    id: faker.number.int({ min: 10000000, max: 99999999 }),
-    name: generateName(),
-    dateOfBirth: moment(faker.date.birthdate({ mode: 'age', min: 25, max: 60 }).toISOString()),
-    role: "PARENT",
-    gender: generateGender(),
-    email: faker.internet.email(),
-    uid: faker.string.alphanumeric(28),
-    camperIds: []
-  }
-}
-
-export function generatePhotographer(): Photographer {
-  return {
-    id: faker.number.int({ min: 10000000, max: 99999999 }),
-    name: generateName(),
-    role: "PHOTOGRAPHER",
-    dateOfBirth: moment(faker.date.birthdate({ mode: 'age', min: 18, max: 60 }).toISOString()),
-    gender: generateGender(),
-    email: faker.internet.email(),
-    uid: faker.string.alphanumeric(28),
-  }
-}
-
-export function generateFamily() {
-
-}
-
-export function generateAlbum(): Album {
-  return {} as Album;
 }
 
 export function generateSession(): Session {
@@ -109,7 +74,7 @@ export function generateSession(): Session {
     startDate: moment(startDate),
     endDate: moment(endDate),
     driveFolderId: '',
-    attendeeIds: []
+    attendeeIds: emptyAttendeeIds()
   }
 }
 
@@ -196,7 +161,6 @@ const ALL_PROGRAM_AREAS = {
 
 export function generateBundleActivities(): Record<string, BundleActivityWithAssignments> {
   return Object.fromEntries(Object.keys(ALL_PROGRAM_AREAS).map((programArea) => [programArea, {
-    id: faker.string.uuid(),
     name: faker.lorem.words({ min: 2, max: 5 }),
     description: faker.lorem.words({ min: 5, max: 20 }),
     programAreaId: programArea,
@@ -209,6 +173,8 @@ export function generateBundleActivities(): Record<string, BundleActivityWithAss
 
 export function generateBundleBlock(): BundleBlock {
   return {
+    startTime: asTimeOnlyMoment(moment().subtract(1, 'days')),
+    endTime: asTimeOnlyMoment(moment().add(1, 'days')),
     activities: generateBundleActivities(),
     periodsOff: [],
   }
@@ -220,11 +186,11 @@ export function generateBundleSchedule(section: SchedulingSection): BundleSectio
     sectionId: section.id,
     type: "BUNDLE",
     blocks: {
-      "A": generateBundleBlock(),
-      "B": generateBundleBlock(),
-      "C": generateBundleBlock(),
-      "D": generateBundleBlock(),
-      "E": generateBundleBlock(),
+      [v4()]: generateBundleBlock(),
+      [v4()]: generateBundleBlock(),
+      [v4()]: generateBundleBlock(),
+      [v4()]: generateBundleBlock(),
+      [v4()]: generateBundleBlock(),
     },
     alternatePeriodsOff: {},
   }
@@ -232,7 +198,6 @@ export function generateBundleSchedule(section: SchedulingSection): BundleSectio
 
 export function generateBunkJamboreeActivities(): Record<string, BunkJamboreeActivityWithAssignments> {
   return Object.fromEntries(Object.keys(ALL_PROGRAM_AREAS).map((programArea) => [programArea, {
-    id: faker.string.uuid(),
     name: faker.lorem.words({ min: 2, max: 5 }),
     description: faker.lorem.words({ min: 5, max: 20 }),
     adminIds: [],
@@ -242,6 +207,8 @@ export function generateBunkJamboreeActivities(): Record<string, BunkJamboreeAct
 
 export function generateBunkJamboreeBlock(): BunkJamboreeBlock {
   return {
+    startTime: asTimeOnlyMoment(moment().subtract(1, 'day')),
+    endTime: asTimeOnlyMoment(moment().add(1, 'day')),
     activities: generateBunkJamboreeActivities(),
     periodsOff: [],
   }
@@ -249,7 +216,6 @@ export function generateBunkJamboreeBlock(): BunkJamboreeBlock {
 
 export function generateNonBunkJamboreeActivities(): Record<string, NonBunkJamboreeActivityWithAssignments> {
   return Object.fromEntries(Object.keys(ALL_PROGRAM_AREAS).map((programArea) => [programArea, {
-    id: faker.string.uuid(),
     name: faker.lorem.words({ min: 2, max: 5 }),
     description: faker.lorem.words({ min: 5, max: 20 }),
     adminIds: [],
@@ -260,6 +226,8 @@ export function generateNonBunkJamboreeActivities(): Record<string, NonBunkJambo
 
 export function generateNonBunkJamboreeBlock(): NonBunkJamboreeBlock {
   return {
+    startTime: asTimeOnlyMoment(moment().subtract(1, 'day')),
+    endTime: asTimeOnlyMoment(moment().add(1, 'day')),
     activities: generateNonBunkJamboreeActivities(),
     periodsOff: [],
   }
@@ -271,11 +239,11 @@ export function generateBunkJamboreeSchedule(section: SchedulingSection): BunkJa
     sectionId: section.id,
     type: "BUNK-JAMBO",
     blocks: {
-      "A": generateBunkJamboreeBlock(),
-      "B": generateBunkJamboreeBlock(),
-      "C": generateBunkJamboreeBlock(),
-      "D": generateBunkJamboreeBlock(),
-      "E": generateBunkJamboreeBlock(),
+      [v4()]: generateBunkJamboreeBlock(),
+      [v4()]: generateBunkJamboreeBlock(),
+      [v4()]: generateBunkJamboreeBlock(),
+      [v4()]: generateBunkJamboreeBlock(),
+      [v4()]: generateBunkJamboreeBlock(),
     },
     alternatePeriodsOff: {},
   }
@@ -287,11 +255,11 @@ export function generateNonBunkJamboreeSchedule(section: SchedulingSection): Non
     sectionId: section.id,
     type: "NON-BUNK-JAMBO",
     blocks: {
-      "A": generateNonBunkJamboreeBlock(),
-      "B": generateNonBunkJamboreeBlock(),
-      "C": generateNonBunkJamboreeBlock(),
-      "D": generateNonBunkJamboreeBlock(),
-      "E": generateNonBunkJamboreeBlock(),
+      [v4()]: generateNonBunkJamboreeBlock(),
+      [v4()]: generateNonBunkJamboreeBlock(),
+      [v4()]: generateNonBunkJamboreeBlock(),
+      [v4()]: generateNonBunkJamboreeBlock(),
+      [v4()]: generateNonBunkJamboreeBlock(),
     },
     alternatePeriodsOff: {},
   }
