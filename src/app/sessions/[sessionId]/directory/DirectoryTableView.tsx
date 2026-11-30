@@ -39,6 +39,7 @@ import openAddAttendeesModal from "@/components/AddAttendeesModal/AddAttendeesMo
 import { programAreaListQueryOptions } from "@/hooks/programAreas/useProgramAreaList";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import useSetProgramCounselorArea from "@/features/sessions/attendees/hooks/useSetProgramCounselorArea";
+import PageContainer from "@/components/PageContainer";
 
 type LargeDirectoryBlockProps = {
   sessionId: string;
@@ -52,7 +53,7 @@ export default function DirectoryTableView({
   const programAreasQuery = useInfiniteQuery(
     programAreaListQueryOptions({
       where: [{ fieldPath: "isDeleted", operation: "==", value: false }],
-    }),
+    })
   );
 
   const setProgramCounselorAreaMutation = useSetProgramCounselorArea();
@@ -104,7 +105,7 @@ export default function DirectoryTableView({
       if (!person) return null;
       return `${person.snapshot.name.firstName} ${person.snapshot.name.lastName[0]}.`;
     },
-    [attendeeData],
+    [attendeeData]
   );
 
   const columns = useMemo<ColumnDef<Attendee>[]>(() => {
@@ -161,7 +162,7 @@ export default function DirectoryTableView({
           accessorFn: (row) =>
             sessionQuery.data?.startDate.diff(
               row.snapshot.dateOfBirth,
-              "years",
+              "years"
             ),
           header: "AGE AT SESSION START",
           cell: (info) => render(info.getValue()),
@@ -236,14 +237,14 @@ export default function DirectoryTableView({
         {
           accessorFn: (row) =>
             daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId].map(
-              (d) => d.format("YYYY-MM-DD"),
+              (d) => d.format("YYYY-MM-DD")
             ),
           header: "Days Off",
           cell: (info) => {
             const dates = info.getValue<string[]>();
             if (!dates || dates.length === 0) return render("N/A");
             return render(
-              dates.map((d) => moment(d).format("MM-YYYY")).join(", "),
+              dates.map((d) => moment(d).format("MM-YYYY")).join(", ")
             );
           },
         },
@@ -283,14 +284,14 @@ export default function DirectoryTableView({
         {
           accessorFn: (row) =>
             daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId].map(
-              (d) => d.format("YYYY-MM-DD"),
+              (d) => d.format("YYYY-MM-DD")
             ),
           header: "Days Off",
           cell: (info) => {
             const dates = info.getValue<string[]>();
             if (!dates || dates.length === 0) return render("N/A");
             return render(
-              dates.map((d) => moment(d).format("MM-YYYY")).join(", "),
+              dates.map((d) => moment(d).format("MM-YYYY")).join(", ")
             );
           },
         },
@@ -344,137 +345,147 @@ export default function DirectoryTableView({
   }
 
   return (
-    <div className="border border-black bg-[#F7F7F7] w-[80%] mx-auto py-[20px]">
-      <div className="flex flex-row justify-between px-sm">
-        <div></div>
-        <Title order={3}>DIRECTORY</Title>
-        <ActionIcon
-          color="aqua"
-          onClick={() => openAddAttendeesModal(sessionId)}
-        >
-          <Tooltip label="Add Attendees">
-            <MdPersonAdd size={30} />
-          </Tooltip>
-        </ActionIcon>
-      </div>
+    <PageContainer>
+      <div className="border border-black bg-[#F7F7F7] w-[80%] mx-auto py-[20px]">
+        <div className="flex flex-row justify-between px-sm">
+          <div></div>
+          <Title order={3}>DIRECTORY</Title>
+          <ActionIcon
+            color="aqua"
+            onClick={() => openAddAttendeesModal(sessionId)}
+          >
+            <Tooltip label="Add Attendees">
+              <MdPersonAdd size={30} />
+            </Tooltip>
+          </ActionIcon>
+        </div>
 
-      <Container size="90%">
-        <Flex direction={"column"}>
-          <Flex direction={"row"} gap="md" align="center" mb="md">
-            <TextInput
-              placeholder="Search directory..."
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-              classNames={{
-                input:
-                  "w-[342px] bg-white! border! border-neutral-4! text-neutral-7",
-              }}
-              leftSection={<MdSearch size={16} className="text-neutral-5" />}
-            />
+        <Container size="90%">
+          <Flex direction={"column"}>
+            <Flex direction={"row"} gap="md" align="center" mb="md">
+              <TextInput
+                placeholder="Search directory..."
+                value={globalFilter}
+                onChange={(e) => setGlobalFilter(e.target.value)}
+                classNames={{
+                  input:
+                    "w-[342px] bg-white! border! border-neutral-4! text-neutral-7",
+                }}
+                leftSection={<MdSearch size={16} className="text-neutral-5" />}
+              />
 
-            <Flex gap="sm" direction="row">
-              <Radio.Group
-                value={selectedRole}
-                onChange={(value) => setSelectedRole(value)}
-                name="role-group"
-              >
-                <Flex direction="row" gap="sm">
-                  {["CAMPER", "STAFF", "ADMIN"].map((role) => (
-                    <Radio
-                      key={role}
-                      value={role}
-                      label={role.charAt(0) + role.slice(1).toLowerCase()}
-                    />
-                  ))}
-                </Flex>
-              </Radio.Group>
+              <Flex gap="sm" direction="row">
+                <Radio.Group
+                  value={selectedRole}
+                  onChange={(value) => setSelectedRole(value)}
+                  name="role-group"
+                >
+                  <Flex direction="row" gap="sm">
+                    {["CAMPER", "STAFF", "ADMIN"].map((role) => (
+                      <Radio
+                        key={role}
+                        value={role}
+                        label={role.charAt(0) + role.slice(1).toLowerCase()}
+                      />
+                    ))}
+                  </Flex>
+                </Radio.Group>
+              </Flex>
+
+              <Select
+                value={sortNameOption}
+                onChange={(v) => setSortNameOption(v)}
+                placeholder="Sort By:"
+                data={[
+                  { value: "firstNameAZ", label: "First Name (A → Z)" },
+                  { value: "firstNameZA", label: "First Name (Z → A)" },
+                  { value: "lastNameAZ", label: "Last Name (A → Z)" },
+                  { value: "lastNameZA", label: "Last Name (Z → A)" },
+                ]}
+              />
+
+              {filtersActive && (
+                <Button
+                  color="red"
+                  variant="light"
+                  onClick={handleClearFilters}
+                >
+                  Clear Filters
+                </Button>
+              )}
             </Flex>
 
-            <Select
-              value={sortNameOption}
-              onChange={(v) => setSortNameOption(v)}
-              placeholder="Sort By:"
-              data={[
-                { value: "firstNameAZ", label: "First Name (A → Z)" },
-                { value: "firstNameZA", label: "First Name (Z → A)" },
-                { value: "lastNameAZ", label: "Last Name (A → Z)" },
-                { value: "lastNameZA", label: "Last Name (Z → A)" },
-              ]}
-            />
+            <ScrollArea>
+              <Table
+                striped
+                highlightOnHover
+                className="w-full border-collapse"
+              >
+                <thead>
+                  {table.getHeaderGroups().map((hg) => (
+                    <tr key={hg.id}>
+                      {hg.headers.map((header) => (
+                        <th
+                          key={header.id}
+                          className="border border-black text-center bg-neutral-3 px-[11px] py-[10px]"
+                        >
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext()
+                          )}
+                        </th>
+                      ))}
+                    </tr>
+                  ))}
+                </thead>
 
-            {filtersActive && (
-              <Button color="red" variant="light" onClick={handleClearFilters}>
-                Clear Filters
-              </Button>
-            )}
+                <tbody>
+                  {table.getRowModel().rows.map((row) => (
+                    <tr key={row.id}>
+                      {row.getVisibleCells().map((cell) => (
+                        <td
+                          key={cell.id}
+                          className="text-center border border-black p-1 whitespace-normal wrap-break-word bg-white"
+                        >
+                          {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext()
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </ScrollArea>
           </Flex>
 
-          <ScrollArea>
-            <Table striped highlightOnHover className="w-full border-collapse">
-              <thead>
-                {table.getHeaderGroups().map((hg) => (
-                  <tr key={hg.id}>
-                    {hg.headers.map((header) => (
-                      <th
-                        key={header.id}
-                        className="border border-black text-center bg-neutral-3 px-[11px] py-[10px]"
-                      >
-                        {flexRender(
-                          header.column.columnDef.header,
-                          header.getContext(),
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                ))}
-              </thead>
-
-              <tbody>
-                {table.getRowModel().rows.map((row) => (
-                  <tr key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <td
-                        key={cell.id}
-                        className="text-center border border-black p-1 whitespace-normal wrap-break-word bg-white"
-                      >
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext(),
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </ScrollArea>
-        </Flex>
-
-        <Group
-          mt="md"
-          align="center"
-          className="flex flex-row justify-center align-center"
-        >
-          <Button
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
+          <Group
+            mt="md"
+            align="center"
+            className="flex flex-row justify-center align-center"
           >
-            Previous
-          </Button>
+            <Button
+              onClick={() => table.previousPage()}
+              disabled={!table.getCanPreviousPage()}
+            >
+              Previous
+            </Button>
 
-          <Text>
-            Page {table.getState().pagination.pageIndex + 1} of{" "}
-            {table.getPageCount()}
-          </Text>
+            <Text>
+              Page {table.getState().pagination.pageIndex + 1} of{" "}
+              {table.getPageCount()}
+            </Text>
 
-          <Button
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-          >
-            Next
-          </Button>
-        </Group>
-      </Container>
-    </div>
+            <Button
+              onClick={() => table.nextPage()}
+              disabled={!table.getCanNextPage()}
+            >
+              Next
+            </Button>
+          </Group>
+        </Container>
+      </div>
+    </PageContainer>
   );
 }
