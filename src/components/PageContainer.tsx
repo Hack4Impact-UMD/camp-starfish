@@ -1,5 +1,5 @@
-
 import { ReactNode } from "react";
+import classNames from "classnames";
 
 interface PageContainerProps {
   children: ReactNode;
@@ -8,11 +8,14 @@ interface PageContainerProps {
 
 export default function PageContainer({
   children,
-  className = "",
+  className,
 }: PageContainerProps) {
   return (
     <div
-      className={`flex flex-col w-6/7 grow mx-auto px-4 py-6 gap-6 ${className}`}
+      className={classNames(
+        "flex flex-col w-6/7 grow mx-auto px-4 py-6 gap-6",
+        className
+      )}
     >
       {children}
     </div>

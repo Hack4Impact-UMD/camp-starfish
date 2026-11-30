@@ -53,7 +53,7 @@ export default function DirectoryTableView({
   const programAreasQuery = useInfiniteQuery(
     programAreaListQueryOptions({
       where: [{ fieldPath: "isDeleted", operation: "==", value: false }],
-    })
+    }),
   );
 
   const setProgramCounselorAreaMutation = useSetProgramCounselorArea();
@@ -105,7 +105,7 @@ export default function DirectoryTableView({
       if (!person) return null;
       return `${person.snapshot.name.firstName} ${person.snapshot.name.lastName[0]}.`;
     },
-    [attendeeData]
+    [attendeeData],
   );
 
   const columns = useMemo<ColumnDef<Attendee>[]>(() => {
@@ -162,7 +162,7 @@ export default function DirectoryTableView({
           accessorFn: (row) =>
             sessionQuery.data?.startDate.diff(
               row.snapshot.dateOfBirth,
-              "years"
+              "years",
             ),
           header: "AGE AT SESSION START",
           cell: (info) => render(info.getValue()),
@@ -237,14 +237,14 @@ export default function DirectoryTableView({
         {
           accessorFn: (row) =>
             daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId].map(
-              (d) => d.format("YYYY-MM-DD")
+              (d) => d.format("YYYY-MM-DD"),
             ),
           header: "Days Off",
           cell: (info) => {
             const dates = info.getValue<string[]>();
             if (!dates || dates.length === 0) return render("N/A");
             return render(
-              dates.map((d) => moment(d).format("MM-YYYY")).join(", ")
+              dates.map((d) => moment(d).format("MM-YYYY")).join(", "),
             );
           },
         },
@@ -284,14 +284,14 @@ export default function DirectoryTableView({
         {
           accessorFn: (row) =>
             daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId].map(
-              (d) => d.format("YYYY-MM-DD")
+              (d) => d.format("YYYY-MM-DD"),
             ),
           header: "Days Off",
           cell: (info) => {
             const dates = info.getValue<string[]>();
             if (!dates || dates.length === 0) return render("N/A");
             return render(
-              dates.map((d) => moment(d).format("MM-YYYY")).join(", ")
+              dates.map((d) => moment(d).format("MM-YYYY")).join(", "),
             );
           },
         },
@@ -346,7 +346,7 @@ export default function DirectoryTableView({
 
   return (
     <PageContainer>
-      <div className="border border-black bg-[#F7F7F7] w-[80%] mx-auto py-[20px]">
+      <div className="border border-black bg-[#F7F7F7] w-full py-5">
         <div className="flex flex-row justify-between px-sm">
           <div></div>
           <Title order={3}>DIRECTORY</Title>
@@ -431,7 +431,7 @@ export default function DirectoryTableView({
                         >
                           {flexRender(
                             header.column.columnDef.header,
-                            header.getContext()
+                            header.getContext(),
                           )}
                         </th>
                       ))}
@@ -449,7 +449,7 @@ export default function DirectoryTableView({
                         >
                           {flexRender(
                             cell.column.columnDef.cell,
-                            cell.getContext()
+                            cell.getContext(),
                           )}
                         </td>
                       ))}
