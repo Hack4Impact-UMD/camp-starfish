@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   Button,
   Group,
-  Stack,
   Title,
   Menu,
   ActionIcon,
@@ -18,6 +17,7 @@ import { MdAdd, MdCheck, MdEdit } from "react-icons/md";
 import CardGallery from "./CardGallery";
 import LoadingAnimation from "./LoadingAnimation";
 import { useInViewport } from "@mantine/hooks";
+import PageContainer from "@/components/PageContainer";
 
 export default function SessionsPage() {
   const [editMode, setEditMode] = useState(false);
@@ -37,7 +37,7 @@ export default function SessionsPage() {
   }, [inViewport, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return (
-    <Stack className="gap-md p-md">
+    <PageContainer>
       <Group className="justify-between items-center">
         <Title order={1}>Sessions</Title>
         <Group gap="sm">
@@ -105,6 +105,6 @@ export default function SessionsPage() {
           <div className="invisible" ref={ref} />
         </>
       )}
-    </Stack>
+    </PageContainer>
   );
 }
