@@ -10,7 +10,8 @@ import DownloadDaySchedulePDFButton from "@/features/scheduling/exporting/Downlo
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
 import ActivityGrid from "@/components/ActivityGrid";
 import useGenerateSectionSchedule from "@/features/scheduling/generation/hooks/useGenerateSectionSchedule.";
-import useSaveSectionSchedule from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
+import { useState } from "react";
+import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import openConfirmationModal from "./modals/ConfirmationModal";
 
 interface SectionPageProps {
@@ -49,26 +50,14 @@ function SectionPageContent(props: SectionPageContentProps) {
   const { session, section } = props;
 
   const generateSectionScheduleMutation = useGenerateSectionSchedule();
-  const saveSectionScheduleMutation = useSaveSectionSchedule();
+  const [draft, setDraft] = useState<SectionSchedule | null>(null);
 
   const publishMutation = usePublishSectionSchedule();
 
-  const generateAndSaveSchedule = () =>
+  const generateSchedule = () =>
     generateSectionScheduleMutation.mutate(
-      {
-        sessionId: session.id,
-        sectionId: section.id,
-      },
-      {
-        onSuccess: (data) =>
-          saveSectionScheduleMutation.mutate({
-            sectionSchedule: {
-              ...data,
-              sessionId: session.id,
-              sectionId: section.id,
-            },
-          }),
-      },
+      { sessionId: session.id, sectionId: section.id },
+      { onSuccess: (data) => setDraft(data) },
     );
 
   return (
@@ -92,16 +81,14 @@ function SectionPageContent(props: SectionPageContentProps) {
             onClick={() =>
               openConfirmationModal({
                 title:
-                  "Generating a new schedule will overwrite the existing one",
-                onConfirm: generateAndSaveSchedule,
+                  "Generate a new schedule? You can review it before saving.",
+                onConfirm: generateSchedule,
                 loading:
-                  generateSectionScheduleMutation.isPending ||
-                  saveSectionScheduleMutation.isPending,
+                  generateSectionScheduleMutation.isPending,
               })
             }
             loading={
-              generateSectionScheduleMutation.isPending ||
-              saveSectionScheduleMutation.isPending
+              generateSectionScheduleMutation.isPending
             }
           >
             GENERATE
@@ -124,7 +111,7 @@ function SectionPageContent(props: SectionPageContentProps) {
           />
         </div>
       </div>
-      <ActivityGrid sessionId={session.id} sectionId={section.id} />
+      <ActivityGrid sessionId={session.id} sectionId={section.id} draft={draft} onClearDraft={() => setDraft(null)} />
     </div>
   );
 }
