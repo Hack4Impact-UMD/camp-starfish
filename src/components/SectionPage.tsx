@@ -13,6 +13,7 @@ import useGenerateSectionSchedule from "@/features/scheduling/generation/hooks/u
 import { useState } from "react";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import openConfirmationModal from "./modals/ConfirmationModal";
+import PageContainer from "@/components/PageContainer";
 
 interface SectionPageProps {
   sessionId: string;
@@ -61,7 +62,7 @@ function SectionPageContent(props: SectionPageContentProps) {
     );
 
   return (
-    <div className="flex flex-col gap-md p-md">
+    <PageContainer>
       <div className="flex flex-col gap-md md:flex-row md:items-center md:justify-between">
         <div>
           <Title order={1} className="text-2xl mb-2 font-bold">
@@ -112,6 +113,6 @@ function SectionPageContent(props: SectionPageContentProps) {
         </div>
       </div>
       <ActivityGrid sessionId={session.id} sectionId={section.id} draft={draft} onClearDraft={() => setDraft(null)} />
-    </div>
+    </PageContainer>
   );
 }
