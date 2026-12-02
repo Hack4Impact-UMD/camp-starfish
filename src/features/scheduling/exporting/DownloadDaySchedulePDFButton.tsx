@@ -24,12 +24,13 @@ interface DownloadDaySchedulePDFButtonProps {
   sessionId: string;
   sectionId: string;
   date: Moment;
+  disabled?: boolean;
 }
 
 export default function DownloadDaySchedulePDFButton(
   props: DownloadDaySchedulePDFButtonProps,
 ) {
-  const { sessionId, sectionId, date } = props;
+  const { sessionId, sectionId, date, disabled } = props;
 
   const attendeesQuery = useAttendeeList(sessionId);
   const sectionQuery = useSection(sessionId, sectionId);
@@ -50,6 +51,8 @@ export default function DownloadDaySchedulePDFButton(
   const programAreasQuery = useProgramAreaBatch(programAreaIds);
 
   const notifications = useNotifications();
+
+  if (disabled) return cloneElement(baseExportButton, { disabled: true });
 
   if (
     attendeesQuery.status === "error" ||

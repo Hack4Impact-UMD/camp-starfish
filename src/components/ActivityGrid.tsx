@@ -2,15 +2,15 @@
 
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { Attendee, SchedulingSection } from "@/types/sessions/sessionTypes";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ActivityGridRow from "@/components/ActivityGridRow";
 import { ActionIcon, Alert, Box, Button, Checkbox, SimpleGrid, Text } from "@mantine/core";
-import { useState } from "react";
 import useBunkList from "@/hooks/bunks/useBunkList";
 import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import useSectionList from "@/hooks/sections/useSectionList";
 import { validateSectionSchedule } from "@/features/scheduling/validation/validateSectionSchedule";
-import useSaveSectionSchedule from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
+import useSaveSectionSchedule, { ScheduleChangedError } from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
+import openConfirmationModal from "@/components/modals/ConfirmationModal";
 import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import LoadingPage from "@/app/loading";
@@ -28,14 +28,14 @@ import openEditBlockModal from "@/features/scheduling/blockManagement/components
 interface ActivityGridProps {
   sessionId: string;
   sectionId: string;
-  draft?: SectionSchedule | null;
+  draft?: { schedule: SectionSchedule; baseline: SectionSchedule } | null;
   onClearDraft?: () => void;
 }
 
 export default function ActivityGrid(props: ActivityGridProps) {
   const { sessionId, sectionId, draft, onClearDraft } = props;
   const [overrideDraft, setOverrideDraft] = useState<SectionSchedule | null>(null);
-  const override = draft != null && overrideDraft === draft;
+  const override = draft != null && overrideDraft === draft.schedule;
   const saveMutation = useSaveSectionSchedule();
   const sectionQuery = useSection(sessionId, sectionId);
   const scheduleQuery = useSectionSchedule(
@@ -50,57 +50,72 @@ export default function ActivityGrid(props: ActivityGridProps) {
     where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
     orderBy: [{ fieldPath: "startDate", direction: "asc" }],
     limit: 1,
-  });
+  }, sectionQuery.data?.type === "BUNDLE");
+  const { reset: resetSave } = saveMutation;
+  useEffect(() => { resetSave(); }, [draft, resetSave]);
+
+  const section = sectionQuery.data;
+  const schedule = draft?.schedule ?? scheduleQuery.data;
+  const attendees = attendeesQuery.data;
+  const bunks = bunksQuery.data;
+  const daysOff = daysOffQuery.data;
+  const firstBundle = firstBundleQuery.data;
+  const validation = useMemo(() => {
+    if (!schedule || !section || !isSchedulingSection(section) || !attendees || !bunks || !daysOff || (section.type === "BUNDLE" && !firstBundle)) return null;
+    return validateSectionSchedule({ schedule, attendees, bunks, section, daysOffSchedule: daysOff, isFirstBundleOfSession: firstBundle?.[0]?.id === sectionId });
+  }, [schedule, section, attendees, bunks, daysOff, firstBundle, sectionId]);
+
+  const saveDraft = (baseline: SectionSchedule) => {
+    if (!draft) return;
+    saveMutation.mutate({ sectionSchedule: draft.schedule, baseline }, {
+      onSuccess: () => { setOverrideDraft(null); onClearDraft?.(); },
+      onError: (error) => {
+        if (error instanceof ScheduleChangedError) {
+          openConfirmationModal({
+            title: "The saved schedule has changed",
+            message: "Someone changed the saved schedule after this draft was generated. Saving will overwrite their changes. Continue?",
+            onConfirm: () => saveDraft(error.currentSchedule),
+          });
+        }
+      },
+    });
+  };
 
   if (sectionQuery.data && !isSchedulingSection(sectionQuery.data)) {
     return <p>Not a scheduling section</p>;
-  } else if (sectionQuery.isError) {
-    return <p>Error loading section</p>;
-  } else if (scheduleQuery.isError) {
-    return isNotFoundError(scheduleQuery.error) ? (
-      <p>No schedule has been generated for this section yet.</p>
-    ) : (
-      <p>Error loading schedule</p>
-    );
-  } else if (bunksQuery.isError || daysOffQuery.isError || firstBundleQuery.isError) {
-    return <p>Error loading schedule validation data</p>;
-  } else if (attendeesQuery.isError) {
-    return <p>Error loading attendees</p>;
-  } else if (
-    sectionQuery.isPending ||
-    scheduleQuery.isPending ||
-    attendeesQuery.isPending || bunksQuery.isPending || daysOffQuery.isPending || firstBundleQuery.isPending
-  ) {
-    return <LoadingPage />;
   }
-  const schedule = draft ?? scheduleQuery.data;
-  const validation = validateSectionSchedule({
-    schedule, attendees: attendeesQuery.data, bunks: bunksQuery.data,
-    section: sectionQuery.data, daysOffSchedule: daysOffQuery.data,
-    isFirstBundleOfSession: firstBundleQuery.data[0]?.id === sectionId,
-  });
+
+  const gridReady = section && isSchedulingSection(section) && schedule && attendees;
+  const validationPending = !validation && (bunksQuery.isPending || daysOffQuery.isPending || (section?.type === "BUNDLE" && firstBundleQuery.isPending));
+  const validationUnavailable = !validation && !validationPending;
 
   return (
     <div className="flex flex-col gap-md">
-      <div inert={!!draft}>
-        <ActivityGridContent schedule={schedule} section={sectionQuery.data} attendees={attendeesQuery.data} />
-      </div>
-      <Alert color={validation.isValid ? "yellow" : "red"} title="Schedule requirements">
-        {validation.issues.length === 0 ? <Text>All requirements are met.</Text> : (
-          <ul className="list-disc pl-5">
-            {validation.issues.map((issue, index) => (
-              <li key={index}><strong>{issue.severity === "error" ? "Error" : "Warning"}:</strong> {issue.message}</li>
-            ))}
-          </ul>
-        )}
-      </Alert>
+      {gridReady ? (
+        <div inert={!!draft}>
+          <ActivityGridContent schedule={schedule} section={section} attendees={attendees} />
+        </div>
+      ) : sectionQuery.isPending || (!schedule && scheduleQuery.isPending) || (!attendees && attendeesQuery.isPending) ? <LoadingPage /> : (
+        <Text c="red">{!schedule && isNotFoundError(scheduleQuery.error) ? "No schedule has been generated for this section yet." : "Unable to load the schedule grid."}</Text>
+      )}
+      {validation ? (
+        <Alert color={validation.isValid ? "yellow" : "red"} title="Schedule requirements">
+          {validation.issues.length === 0 ? <Text>All requirements are met.</Text> : (
+            <ul className="list-disc pl-5">
+              {validation.issues.map((issue, index) => (
+                <li key={index}><strong>{issue.severity === "error" ? "Error" : "Warning"}:</strong> {issue.message}</li>
+              ))}
+            </ul>
+          )}
+        </Alert>
+      ) : <Alert color="yellow" title="Schedule requirements">{validationPending ? "Checking requirements…" : "Requirements could not be checked. Try again before saving."}</Alert>}
       {draft && <div className="flex flex-col items-start gap-sm">
         <Text>Review the generated schedule before saving. Save it to enable editing.</Text>
-        {!validation.isValid && <Checkbox label="Override requirements and allow saving" checked={override} onChange={(event) => setOverrideDraft(event.currentTarget.checked ? draft : null)} />}
-        {saveMutation.isError && <Text c="red">Unable to save the schedule. Please try again.</Text>}
+        {(validationUnavailable || (validation && !validation.isValid)) && <Checkbox label={validationUnavailable ? "Save without checking requirements" : "Override requirements and allow saving"} checked={override} onChange={(event) => setOverrideDraft(event.currentTarget.checked ? draft.schedule : null)} />}
+        {saveMutation.isError && !(saveMutation.error instanceof ScheduleChangedError) && <Text c="red">Unable to save the schedule. Please try again.</Text>}
         <div className="flex gap-sm">
-          <Button disabled={!validation.isValid && !override} loading={saveMutation.isPending} onClick={() => saveMutation.mutate({ sectionSchedule: draft }, { onSuccess: () => { setOverrideDraft(null); onClearDraft?.(); } })}>Save</Button>
-          <Button variant="default" disabled={saveMutation.isPending} onClick={() => { setOverrideDraft(null); onClearDraft?.(); }}>Discard</Button>
+          <Button disabled={validationPending || ((!validation || !validation.isValid) && !override)} loading={saveMutation.isPending} onClick={() => saveDraft(draft.baseline)}>Save</Button>
+          <Button variant="default" disabled={saveMutation.isPending} onClick={() => { saveMutation.reset(); setOverrideDraft(null); onClearDraft?.(); }}>Discard</Button>
         </div>
       </div>}
     </div>

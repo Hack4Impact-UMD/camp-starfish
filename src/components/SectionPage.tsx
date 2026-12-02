@@ -14,6 +14,7 @@ import { useState } from "react";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import openConfirmationModal from "./modals/ConfirmationModal";
 import PageContainer from "@/components/PageContainer";
+import useNotifications from "@/features/notifications/useNotifications";
 
 interface SectionPageProps {
   sessionId: string;
@@ -26,7 +27,7 @@ export default function SectionPage(props: SectionPageProps) {
   const sessionQuery = useSession(sessionId);
   const sectionQuery = useSection(sessionId, sectionId);
 
-  if (sessionQuery.isError || sectionQuery.isError) {
+  if ((!sessionQuery.data && sessionQuery.isError) || (!sectionQuery.data && sectionQuery.isError)) {
     return <p>Error loading session data</p>;
   } else if (sessionQuery.isPending || sectionQuery.isPending) {
     return <LoadingPage />;
@@ -51,14 +52,15 @@ function SectionPageContent(props: SectionPageContentProps) {
   const { session, section } = props;
 
   const generateSectionScheduleMutation = useGenerateSectionSchedule();
-  const [draft, setDraft] = useState<SectionSchedule | null>(null);
+  const [draft, setDraft] = useState<{ schedule: SectionSchedule; baseline: SectionSchedule } | null>(null);
+  const notifications = useNotifications();
 
   const publishMutation = usePublishSectionSchedule();
 
   const generateSchedule = () =>
     generateSectionScheduleMutation.mutate(
       { sessionId: session.id, sectionId: section.id },
-      { onSuccess: (data) => setDraft(data) },
+      { onSuccess: (data) => setDraft(data), onError: (error) => notifications.error(error.message, "Failed to generate schedule") },
     );
 
   return (
@@ -96,6 +98,7 @@ function SectionPageContent(props: SectionPageContentProps) {
           </Button>
           <Button
             color="green"
+            disabled={!!draft}
             onClick={() => {
               publishMutation.mutate({
                 sessionId: session.id,
@@ -109,6 +112,7 @@ function SectionPageContent(props: SectionPageContentProps) {
             sectionId={section.id}
             sessionId={session.id}
             date={section.startDate}
+            disabled={!!draft}
           />
         </div>
       </div>
