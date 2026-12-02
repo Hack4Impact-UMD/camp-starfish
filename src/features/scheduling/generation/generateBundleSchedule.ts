@@ -72,7 +72,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
       if (!eligibleProgramCounselors) {
         continue;
       }
-      activity.adminIds.push(...eligibleProgramCounselors.map(counselor => counselor.attendeeId));
+      activity.staffIds.push(...eligibleProgramCounselors.map(counselor => counselor.attendeeId));
     }
   }
 
