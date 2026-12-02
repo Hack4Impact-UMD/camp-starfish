@@ -1,9 +1,9 @@
 "use client";
 
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
-import { Attendee, SchedulingSection } from "@/types/sessions/sessionTypes";
+
 import { useEffect, useMemo, useState } from "react";
-import ActivityGridRow from "@/components/ActivityGridRow";
+import ActivityGridRow from "./ActivityGridRow";
 import { ActionIcon, Alert, Box, Button, Checkbox, SimpleGrid, Text } from "@mantine/core";
 import useBunkList from "@/hooks/bunks/useBunkList";
 import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
@@ -15,7 +15,7 @@ import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import LoadingPage from "@/app/loading";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
-import { getAttendeeGroups } from "@/features/scheduling/generation/schedulingUtils";
+
 import useSection from "@/hooks/sections/useSection";
 import { isSchedulingSection } from "@/types/sessions/sessionTypeGuards";
 import {
@@ -93,7 +93,7 @@ export default function ActivityGrid(props: ActivityGridProps) {
     <div className="flex flex-col gap-md">
       {gridReady ? (
         <div inert={!!draft}>
-          <ActivityGridContent schedule={schedule} section={section} attendees={attendees} />
+          <ActivityGridContent schedule={schedule} sessionId={sessionId} sectionId={sectionId} isDraft={!!draft} />
         </div>
       ) : sectionQuery.isPending || (!schedule && scheduleQuery.isPending) || (!attendees && attendeesQuery.isPending) ? <LoadingPage /> : (
         <Text c="red">{!schedule && isNotFoundError(scheduleQuery.error) ? "No schedule has been generated for this section yet." : "Unable to load the schedule grid."}</Text>
@@ -124,47 +124,20 @@ export default function ActivityGrid(props: ActivityGridProps) {
 
 interface ActivityGridContentProps {
   schedule: SectionSchedule;
-  section: SchedulingSection;
-  attendees: Attendee[];
+  sessionId: string;
+  sectionId: string;
+  isDraft: boolean;
 }
 
-export function ActivityGridContent(props: ActivityGridContentProps) {
-  const { schedule, section, attendees } = props;
-
-  const attendeeGroups = useMemo(
-    () => getAttendeeGroups(attendees),
-    [attendees],
-  );
-
+function ActivityGridContent({ schedule, sessionId, sectionId, isDraft }: ActivityGridContentProps) {
   return (
-    <SimpleGrid className="grid-cols-[max-content_20px_20px_minmax(0px,3fr)_20px] gap-0 border border-neutral-5">
-      <Box className="col-start-1 col-end-6 bg-neutral-3 border border-neutral-5">
-        Options
-      </Box>
-      {getBlocksInOrder(schedule.blocks).map((blockEntry, i) => (
-        <ActivityGridRow
-          key={i}
-          index={getBlockIndexFromNum(i)}
-          blockId={blockEntry[0]}
-          block={blockEntry[1]}
-          section={section}
-          attendeeGroups={attendeeGroups}
-        />
+    <SimpleGrid className="grid-cols-[auto_20px_20px_minmax(0px,3fr)_20px] gap-0 border border-neutral-5">
+      <Box className="col-start-1 col-end-6 bg-neutral-3 border border-neutral-5">Options</Box>
+      {getBlocksInOrder(schedule.blocks).map(([blockId, block], i) => (
+        <ActivityGridRow key={blockId} index={getBlockIndexFromNum(i)} blockId={blockId} sessionId={sessionId} sectionId={sectionId} draftBlock={isDraft ? block : undefined} />
       ))}
       <div className="col-start-1 col-end-6">
-        <ActionIcon
-          classNames={{
-            root: "w-full h-full rounded-none border border-solid border-neutral-5",
-          }}
-          variant="subtle"
-          size="xs"
-          onClick={() => openEditBlockModal({
-            sessionId: section.sessionId,
-            sectionId: section.id,
-            mode: "CREATE"
-          })}
-          aria-label="Create new block"
-        >
+        <ActionIcon classNames={{ root: "w-full h-full rounded-none border border-solid border-neutral-5" }} variant="subtle" size="xs" onClick={() => openEditBlockModal({ sessionId, sectionId, mode: "CREATE" })} aria-label="Create new block">
           <MdAdd size={20} />
         </ActionIcon>
       </div>

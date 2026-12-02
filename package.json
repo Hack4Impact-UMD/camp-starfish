@@ -37,6 +37,7 @@
     "firebase": "^12.15.0",
     "jszip": "^3.10.1",
     "lucide-react": "^0.482.0",
+    "micro-memoize": "^5.2.3",
     "mime-types": "^3.0.1",
     "moment": "^2.30.1",
     "next": "16.2.6",

@@ -202,10 +202,10 @@ function updateSessionDocWithAttendeeIds(attendeeRequests: CreateAttendeeRequest
     }
   })
   return updateSessionDoc(sessionId, {
-    [`attendeeIds.admins`]: FieldValue.arrayUnion(...attendeeIdsByRoleAndAgeGroup.admins),
-    [`attendeeIds.staff`]: FieldValue.arrayUnion(...attendeeIdsByRoleAndAgeGroup.staff),
-    [`attendeeIds.campers.NAV`]: FieldValue.arrayUnion(...attendeeIdsByRoleAndAgeGroup.campers.NAV),
-    [`attendeeIds.campers.OCP`]: FieldValue.arrayUnion(...attendeeIdsByRoleAndAgeGroup.campers.OCP)
+    [`attendeeIds.admins`]: attendeeIdsByRoleAndAgeGroup.admins.length > 0 ? FieldValue.arrayUnion(...attendeeIdsByRoleAndAgeGroup.admins) : undefined,
+    [`attendeeIds.staff`]: attendeeIdsByRoleAndAgeGroup.staff.length > 0 ? FieldValue.arrayUnion(...attendeeIdsByRoleAndAgeGroup.staff) : undefined,
+    [`attendeeIds.campers.NAV`]: attendeeIdsByRoleAndAgeGroup.campers.NAV.length > 0 ? FieldValue.arrayUnion(...attendeeIdsByRoleAndAgeGroup.campers.NAV) : undefined,
+    [`attendeeIds.campers.OCP`]: attendeeIdsByRoleAndAgeGroup.campers.OCP.length > 0 ? FieldValue.arrayUnion(...attendeeIdsByRoleAndAgeGroup.campers.OCP) : undefined
   }, transaction);
 }
 

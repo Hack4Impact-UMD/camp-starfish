@@ -8,7 +8,7 @@ import useSession from "@/hooks/sessions/useSession";
 import useSection from "@/hooks/sections/useSection";
 import DownloadDaySchedulePDFButton from "@/features/scheduling/exporting/DownloadDaySchedulePDFButton";
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
-import ActivityGrid from "@/components/ActivityGrid";
+import ActivityGrid from "@/components/ActivityGrid/ActivityGrid";
 import useGenerateSectionSchedule from "@/features/scheduling/generation/hooks/useGenerateSectionSchedule.";
 import { useState } from "react";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";

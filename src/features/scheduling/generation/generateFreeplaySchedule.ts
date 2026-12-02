@@ -4,7 +4,7 @@ import { groupBy } from "@/utils/data/groupBy";
 import partition from "@/utils/data/partition";
 import { Moment } from "moment";
 import { useMutation } from "@tanstack/react-query";
-import { getUseAttendeeListOptions } from "@/hooks/attendees/useAttendeeList";
+import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
 import { getUseFreeplayListOptions } from "@/hooks/freeplays/useFreeplayList";
 import { postListQueryOptions } from "@/hooks/posts/usePostList";
 
@@ -18,7 +18,7 @@ export default function useGenerateFreeplaySchedule() {
     mutationFn: async (req: UseGenerateFreeplayScheduleRequest, { client }) => {
       const { sessionId, date } = req;
 
-      const attendees = (await client.ensureInfiniteQueryData(getUseAttendeeListOptions(sessionId))).pages.flatMap(page => page.docs);
+      const attendees = (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs);
       const posts = (await client.ensureInfiniteQueryData(postListQueryOptions())).pages.flatMap(page => page.docs);
       const otherFreeplaysInSession = (await client.ensureInfiniteQueryData(getUseFreeplayListOptions(sessionId, {
         where: [{ fieldPath: '__name__', operation: "!=", value: date.format("YYYY-MM-DD") }]
