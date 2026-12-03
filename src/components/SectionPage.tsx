@@ -122,7 +122,7 @@ function SectionPageContent(props: SectionPageContentProps) {
             {session.name}
           </Title>
           <Text className="text-sm text-primary-5 mb-4 italic">
-            {`Last generated: ${
+            {`Last published: ${
               section && section.publishedAt
                 ? moment(section.publishedAt).format("MM/DD/YYYY hh:mm:ss A")
                 : "N/A"
@@ -145,7 +145,6 @@ function SectionPageContent(props: SectionPageContentProps) {
                 message:
                   "This will replace and save over the current schedule, including any unsaved edits.",
                 onConfirm: generateSchedule,
-                loading: generateSectionScheduleMutation.isPending,
               })
             }
             loading={generateSectionScheduleMutation.isPending}
@@ -177,11 +176,18 @@ function SectionPageContent(props: SectionPageContentProps) {
               generateSectionScheduleMutation.isPending ||
               saveSectionScheduleMutation.isPending
             }
+            loading={publishMutation.isPending}
             onClick={() => {
-              publishMutation.mutate({
-                sessionId: session.id,
-                sectionId: section.id,
-              });
+              publishMutation.mutate(
+                {
+                  sessionId: session.id,
+                  sectionId: section.id,
+                },
+                {
+                  onSuccess: () => notifications.success("Schedule published."),
+                  onError: () => notifications.error("Failed to publish the schedule. Please try again."),
+                },
+              );
             }}
           >
             PUBLISH
