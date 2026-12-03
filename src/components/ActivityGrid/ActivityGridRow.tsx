@@ -1,4 +1,4 @@
-import { Text, ActionIcon, ScrollArea, Badge, Menu } from "@mantine/core";
+import { Text, ActionIcon, ScrollArea, Badge, Menu, Tooltip } from "@mantine/core";
 import ActivityGridCell from "@/components/ActivityGrid/ActivityGridCell";
 import {
   MdAdd,
@@ -9,7 +9,6 @@ import {
   MdMoreVert,
 } from "react-icons/md";
 import openCreateActivityModal from "@/features/scheduling/activityManagement/components/CreateActivityModal/CreateActivityModal";
-import { Block } from "@/types/scheduling/schedulingTypes";
 import { UUIDV4 } from "@/types/utils/idTypes";
 import { objectKeys } from "@/utils/types/typeUtils";
 import moment from "moment";
@@ -19,28 +18,22 @@ import useNotifications from "@/features/notifications/useNotifications";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import blockQueryOptions from "@/features/scheduling/blockManagement/hooks/blockQueryOptions";
 import openConfirmationModal from "../modals/ConfirmationModal";
+import { STRUCTURE_LOCKED_MESSAGE, useScheduleDraft } from "./ScheduleDraftContext";
 
 interface ActivityGridRowProps {
   sessionId: string;
   sectionId: string;
   blockId: UUIDV4;
   index: string;
-  draftBlock?: Block;
 }
 
 export default function ActivityGridRow(props: ActivityGridRowProps) {
-  if (props.draftBlock) return <ActivityGridRowContent {...props} block={props.draftBlock} />;
-  return <SavedActivityGridRow {...props} />;
-}
+  const { sessionId, sectionId, blockId, index } = props;
 
-function SavedActivityGridRow(props: ActivityGridRowProps) {
-  const { sessionId, sectionId, blockId } = props;
+  const { draftSchedule, isStructureLocked } = useScheduleDraft();
   const blockQuery = useSuspenseQuery(blockQueryOptions({ sessionId, sectionId, blockId }));
-  return <ActivityGridRowContent {...props} block={blockQuery.data} />;
-}
-
-function ActivityGridRowContent(props: ActivityGridRowProps & { block: Block }) {
-  const { sessionId, sectionId, blockId, index, block, draftBlock } = props;
+  // Rows are rendered from the draft while there is one, so its block always exists there
+  const block = draftSchedule?.blocks[blockId] ?? blockQuery.data;
 
   const notifications = useNotifications();
 
@@ -61,8 +54,10 @@ function ActivityGridRowContent(props: ActivityGridRowProps & { block: Block }) 
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
+            {isStructureLocked && <Menu.Label>{STRUCTURE_LOCKED_MESSAGE}</Menu.Label>}
             <Menu.Item
               leftSection={<MdEdit />}
+              disabled={isStructureLocked}
               onClick={() =>
                 openEditBlockModal({
                   mode: "UPDATE",
@@ -78,6 +73,7 @@ function ActivityGridRowContent(props: ActivityGridRowProps & { block: Block }) 
             <Menu.Item
               color="error"
               leftSection={<MdDelete />}
+              disabled={isStructureLocked}
               onClick={() =>
                 openConfirmationModal({
                   title: `Are you sure you want to delete "Block ${index}"`,
@@ -101,23 +97,29 @@ function ActivityGridRowContent(props: ActivityGridRowProps & { block: Block }) 
         </div>
       </div>
 
-      <ActionIcon
-        classNames={{
-          root: "w-full h-full rounded-none border border-solid border-neutral-5",
-        }}
-        variant="subtle"
-        size="xs"
-        onClick={() =>
-          openCreateActivityModal({
-            sessionId,
-            sectionId,
-            blockId,
-          })
-        }
-        aria-label={`Add Activity to Block ${index}`}
-      >
-        <MdAdd size={40} />
-      </ActionIcon>
+      <Tooltip label={STRUCTURE_LOCKED_MESSAGE} disabled={!isStructureLocked}>
+        {/* data-disabled (not disabled) so the tooltip still receives hover events */}
+        <ActionIcon
+          classNames={{
+            root: "w-full h-full rounded-none border border-solid border-neutral-5",
+          }}
+          variant="subtle"
+          size="xs"
+          data-disabled={isStructureLocked || undefined}
+          aria-disabled={isStructureLocked}
+          onClick={() => {
+            if (isStructureLocked) return;
+            openCreateActivityModal({
+              sessionId,
+              sectionId,
+              blockId,
+            });
+          }}
+          aria-label={`Add Activity to Block ${index}`}
+        >
+          <MdAdd size={40} />
+        </ActionIcon>
+      </Tooltip>
       <ActionIcon
         classNames={{
           root: "w-full h-full rounded-none border border-solid border-neutral-5",
@@ -140,7 +142,7 @@ function ActivityGridRowContent(props: ActivityGridRowProps & { block: Block }) 
           >
             {objectKeys(block.activities).map((activityId, i) => (
               <div
-                key={i}
+                key={activityId}
                 className="grid grid-cols-subgrid grid-rows-subgrid row-start-1 row-end-4"
                 style={{
                   gridColumnStart: 2 * i + 1,
@@ -152,7 +154,6 @@ function ActivityGridRowContent(props: ActivityGridRowProps & { block: Block }) 
                   sectionId={sectionId}
                   blockId={blockId}
                   activityId={activityId}
-                  draftActivity={draftBlock?.activities[activityId]}
                 />
               </div>
             ))}

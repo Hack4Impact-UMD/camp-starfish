@@ -1,146 +1,171 @@
 "use client";
 
+import { ActionIcon, Box, SimpleGrid, Tooltip } from "@mantine/core";
+import { sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
+import { sectionQueryOptions } from "@/hooks/sections/useSection";
+import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
+import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
+import { isBundleActivity } from "@/types/scheduling/schedulingTypeGuards";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
-
-import { useEffect, useMemo, useState } from "react";
-import ActivityGridRow from "./ActivityGridRow";
-import { ActionIcon, Alert, Box, Button, Checkbox, SimpleGrid, Text } from "@mantine/core";
-import useBunkList from "@/hooks/bunks/useBunkList";
-import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
-import useSectionList from "@/hooks/sections/useSectionList";
-import { validateSectionSchedule } from "@/features/scheduling/validation/validateSectionSchedule";
-import useSaveSectionSchedule, { ScheduleChangedError } from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
-import openConfirmationModal from "@/components/modals/ConfirmationModal";
-import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
-import useAttendeeList from "@/hooks/attendees/useAttendeeList";
-import LoadingPage from "@/app/loading";
-import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
-
-import useSection from "@/hooks/sections/useSection";
-import { isSchedulingSection } from "@/types/sessions/sessionTypeGuards";
 import {
+  getActivityName,
   getBlockIndexFromNum,
   getBlocksInOrder,
 } from "@/types/scheduling/schedulingUtils";
+import { getAttendeeGroups, getAttendeeName } from "@/features/scheduling/generation/schedulingUtils";
+import {
+  canAssignToActivity,
+  moveAssignment,
+  parseAssignmentItemId,
+  parseAssignmentListId,
+} from "@/features/scheduling/editing/moveAssignment";
 import { MdAdd } from "react-icons/md";
 import openEditBlockModal from "@/features/scheduling/blockManagement/components/EditBlockModal";
+import openConfirmationModal from "@/components/modals/ConfirmationModal";
+import { useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { DragDropContext, DropResult } from "@hello-pangea/dnd";
+import ActivityGridRow from "./ActivityGridRow";
+import { ScheduleDraftContext, STRUCTURE_LOCKED_MESSAGE } from "./ScheduleDraftContext";
+import { ErrorBoundary } from "react-error-boundary";
+import ErrorPage from "@/app/error";
+import { Suspense, useMemo } from "react";
+import LoadingPage from "@/app/loading";
 
 interface ActivityGridProps {
   sessionId: string;
   sectionId: string;
-  draft?: { schedule: SectionSchedule; baseline: SectionSchedule } | null;
-  onClearDraft?: () => void;
+  /** Unsaved schedule to show instead of the one saved in Firestore. */
+  draftSchedule?: SectionSchedule | null;
+  /** Called when an assignee is dragged to a new position, with the edited schedule and the schedule it was edited from. */
+  onScheduleChange: (schedule: SectionSchedule, previousSchedule: SectionSchedule) => void;
+  editingDisabled?: boolean;
 }
 
 export default function ActivityGrid(props: ActivityGridProps) {
-  const { sessionId, sectionId, draft, onClearDraft } = props;
-  const [overrideDraft, setOverrideDraft] = useState<SectionSchedule | null>(null);
-  const override = draft != null && overrideDraft === draft.schedule;
-  const saveMutation = useSaveSectionSchedule();
-  const sectionQuery = useSection(sessionId, sectionId);
-  const scheduleQuery = useSectionSchedule(
-    sessionId,
-    sectionId,
-    sectionQuery.data && isSchedulingSection(sectionQuery.data),
+  return <ErrorBoundary
+    fallbackRender={({ error }) => (
+      <ErrorPage
+        error={error instanceof Error ? error : Error("Unknown Error")}
+      />
+    )}
+  >
+    <Suspense fallback={<LoadingPage />}>
+      <ActivityGridContent {...props} />
+    </Suspense>
+  </ErrorBoundary>;
+}
+
+function ActivityGridContent(props: ActivityGridProps) {
+  const { sessionId, sectionId } = props;
+  const sectionQuery = useSuspenseQuery(
+    sectionQueryOptions(sessionId, sectionId),
   );
-  const attendeesQuery = useAttendeeList(sessionId);
-  const bunksQuery = useBunkList(sessionId);
-  const daysOffQuery = useDaysOffSchedule(sessionId);
-  const firstBundleQuery = useSectionList(sessionId, {
-    where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
-    orderBy: [{ fieldPath: "startDate", direction: "asc" }],
-    limit: 1,
-  }, sectionQuery.data?.type === "BUNDLE");
-  const { reset: resetSave } = saveMutation;
-  useEffect(() => { resetSave(); }, [draft, resetSave]);
-
-  const section = sectionQuery.data;
-  const schedule = draft?.schedule ?? scheduleQuery.data;
-  const attendees = attendeesQuery.data;
-  const bunks = bunksQuery.data;
-  const daysOff = daysOffQuery.data;
-  const firstBundle = firstBundleQuery.data;
-  const validation = useMemo(() => {
-    if (!schedule || !section || !isSchedulingSection(section) || !attendees || !bunks || !daysOff || (section.type === "BUNDLE" && !firstBundle)) return null;
-    return validateSectionSchedule({ schedule, attendees, bunks, section, daysOffSchedule: daysOff, isFirstBundleOfSession: firstBundle?.[0]?.id === sectionId });
-  }, [schedule, section, attendees, bunks, daysOff, firstBundle, sectionId]);
-
-  const saveDraft = (baseline: SectionSchedule) => {
-    if (!draft) return;
-    saveMutation.mutate({ sectionSchedule: draft.schedule, baseline }, {
-      onSuccess: () => { setOverrideDraft(null); onClearDraft?.(); },
-      onError: (error) => {
-        if (error instanceof ScheduleChangedError) {
-          openConfirmationModal({
-            title: "The saved schedule has changed",
-            message: "Someone changed the saved schedule after this draft was generated. Saving will overwrite their changes. Continue?",
-            onConfirm: () => saveDraft(error.currentSchedule),
-          });
-        }
-      },
-    });
-  };
-
-  if (sectionQuery.data && !isSchedulingSection(sectionQuery.data)) {
+  if (isCommonSection(sectionQuery.data)) {
     return <p>Not a scheduling section</p>;
   }
+  return <ActivityGridSchedule {...props} />;
+}
 
-  const gridReady = section && isSchedulingSection(section) && schedule && attendees;
-  const validationPending = !validation && (bunksQuery.isPending || daysOffQuery.isPending || (section?.type === "BUNDLE" && firstBundleQuery.isPending));
-  const validationUnavailable = !validation && !validationPending;
+function ActivityGridSchedule(props: ActivityGridProps) {
+  const { sessionId, sectionId, draftSchedule, onScheduleChange, editingDisabled } = props;
 
-  return (
-    <div className="flex flex-col gap-md">
-      {gridReady ? (
-        <div inert={!!draft}>
-          <ActivityGridContent schedule={schedule} sessionId={sessionId} sectionId={sectionId} isDraft={!!draft} />
-        </div>
-      ) : sectionQuery.isPending || (!schedule && scheduleQuery.isPending) || (!attendees && attendeesQuery.isPending) ? <LoadingPage /> : (
-        <Text c="red">{!schedule && isNotFoundError(scheduleQuery.error) ? "No schedule has been generated for this section yet." : "Unable to load the schedule grid."}</Text>
-      )}
-      {validation ? (
-        <Alert color={validation.isValid ? "yellow" : "red"} title="Schedule requirements">
-          {validation.issues.length === 0 ? <Text>All requirements are met.</Text> : (
-            <ul className="list-disc pl-5">
-              {validation.issues.map((issue, index) => (
-                <li key={index}><strong>{issue.severity === "error" ? "Error" : "Warning"}:</strong> {issue.message}</li>
-              ))}
-            </ul>
-          )}
-        </Alert>
-      ) : <Alert color="yellow" title="Schedule requirements">{validationPending ? "Checking requirements…" : "Requirements could not be checked. Try again before saving."}</Alert>}
-      {draft && <div className="flex flex-col items-start gap-sm">
-        <Text>Review the generated schedule before saving. Save it to enable editing.</Text>
-        {(validationUnavailable || (validation && !validation.isValid)) && <Checkbox label={validationUnavailable ? "Save without checking requirements" : "Override requirements and allow saving"} checked={override} onChange={(event) => setOverrideDraft(event.currentTarget.checked ? draft.schedule : null)} />}
-        {saveMutation.isError && !(saveMutation.error instanceof ScheduleChangedError) && <Text c="red">Unable to save the schedule. Please try again.</Text>}
-        <div className="flex gap-sm">
-          <Button disabled={validationPending || ((!validation || !validation.isValid) && !override)} loading={saveMutation.isPending} onClick={() => saveDraft(draft.baseline)}>Save</Button>
-          <Button variant="default" disabled={saveMutation.isPending} onClick={() => { saveMutation.reset(); setOverrideDraft(null); onClearDraft?.(); }}>Discard</Button>
-        </div>
-      </div>}
-    </div>
+  const scheduleQuery = useSuspenseQuery(
+    sectionScheduleQueryOptions(sessionId, sectionId),
   );
-}
+  const schedule = draftSchedule ?? scheduleQuery.data;
+  const hasUnsavedChanges = !!draftSchedule;
 
-interface ActivityGridContentProps {
-  schedule: SectionSchedule;
-  sessionId: string;
-  sectionId: string;
-  isDraft: boolean;
-}
+  const attendeesQuery = useSuspenseInfiniteQuery(
+    attendeeListQueryOptions(sessionId),
+  );
+  const attendeeGroups = useMemo(
+    () => getAttendeeGroups(attendeesQuery.data),
+    [attendeesQuery.data],
+  );
+  const camperAgeGroups = useMemo(
+    () => Object.fromEntries(attendeeGroups.campers.map((camper) => [camper.attendeeId, camper.ageGroup])),
+    [attendeeGroups],
+  );
 
-function ActivityGridContent({ schedule, sessionId, sectionId, isDraft }: ActivityGridContentProps) {
+  const handleDragEnd = (result: DropResult) => {
+    if (editingDisabled) return;
+    const { source, destination, draggableId } = result;
+    if (!destination) return;
+    const updatedSchedule = moveAssignment(
+      schedule,
+      { listId: source.droppableId, index: source.index },
+      { listId: destination.droppableId, index: destination.index },
+    );
+    if (updatedSchedule === schedule) return;
+
+    // Bundle activities are meant for one age group: confirm before moving a camper into the other age group's activity
+    const item = parseAssignmentItemId(draggableId);
+    const to = parseAssignmentListId(destination.droppableId);
+    const toActivity = to ? schedule.blocks[to.blockId]?.activities[to.activityId] : undefined;
+    const isNewActivity = source.droppableId !== destination.droppableId;
+    if (item && toActivity && isNewActivity && isBundleActivity(toActivity) && !canAssignToActivity(item.location.field, item.assigneeId, toActivity, camperAgeGroups)) {
+      const camperName = getAttendeeName(attendeeGroups.attendeesById, item.assigneeId);
+      openConfirmationModal({
+        title: "Move camper to a different age group?",
+        message: `${camperName} (${camperAgeGroups[item.assigneeId]}) is being moved into ${getActivityName(toActivity)}, which is a ${toActivity.ageGroup} activity. Are you sure?`,
+        onConfirm: () => onScheduleChange(updatedSchedule, schedule),
+        // Not destructive (it's an unsaved, reversible edit), so don't use the default red
+        confirmColor: "green",
+      });
+      return;
+    }
+
+    onScheduleChange(updatedSchedule, schedule);
+  };
+
+  const scheduleDraft = useMemo(
+    () => ({ draftSchedule: draftSchedule ?? null, isStructureLocked: hasUnsavedChanges }),
+    [draftSchedule, hasUnsavedChanges],
+  );
+
   return (
-    <SimpleGrid className="grid-cols-[auto_20px_20px_minmax(0px,3fr)_20px] gap-0 border border-neutral-5">
-      <Box className="col-start-1 col-end-6 bg-neutral-3 border border-neutral-5">Options</Box>
-      {getBlocksInOrder(schedule.blocks).map(([blockId, block], i) => (
-        <ActivityGridRow key={blockId} index={getBlockIndexFromNum(i)} blockId={blockId} sessionId={sessionId} sectionId={sectionId} draftBlock={isDraft ? block : undefined} />
-      ))}
-      <div className="col-start-1 col-end-6">
-        <ActionIcon classNames={{ root: "w-full h-full rounded-none border border-solid border-neutral-5" }} variant="subtle" size="xs" onClick={() => openEditBlockModal({ sessionId, sectionId, mode: "CREATE" })} aria-label="Create new block">
-          <MdAdd size={20} />
-        </ActionIcon>
-      </div>
-    </SimpleGrid>
+    <ScheduleDraftContext.Provider value={scheduleDraft}>
+      <DragDropContext onDragEnd={handleDragEnd}>
+        <SimpleGrid className="grid-cols-[auto_20px_20px_minmax(0px,3fr)_20px] gap-0 border border-neutral-5">
+          <Box className="col-start-1 col-end-6 bg-neutral-3 border border-neutral-5">
+            Options
+          </Box>
+          {getBlocksInOrder(schedule.blocks).map(([blockId, _block], i) => (
+            <ActivityGridRow
+              key={blockId}
+              index={getBlockIndexFromNum(i)}
+              sessionId={sessionId}
+              sectionId={sectionId}
+              blockId={blockId}
+            />
+          ))}
+          <div className="col-start-1 col-end-6">
+            <Tooltip label={STRUCTURE_LOCKED_MESSAGE} disabled={!hasUnsavedChanges}>
+              {/* data-disabled (not disabled) so the tooltip still receives hover events */}
+              <ActionIcon
+                classNames={{
+                  root: "w-full h-full rounded-none border border-solid border-neutral-5",
+                }}
+                variant="subtle"
+                size="xs"
+                data-disabled={hasUnsavedChanges || undefined}
+                aria-disabled={hasUnsavedChanges}
+                onClick={() => {
+                  if (hasUnsavedChanges) return;
+                  openEditBlockModal({
+                    sessionId,
+                    sectionId,
+                    mode: "CREATE",
+                  });
+                }}
+                aria-label="Create new block"
+              >
+                <MdAdd size={20} />
+              </ActionIcon>
+            </Tooltip>
+          </div>
+        </SimpleGrid>
+      </DragDropContext>
+    </ScheduleDraftContext.Provider>
   );
 }

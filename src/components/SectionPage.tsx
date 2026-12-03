@@ -1,5 +1,7 @@
 "use client";
-import { Button, Text, Title } from "@mantine/core";
+import { useMemo, useState } from "react";
+import { Alert, Button, Checkbox, Text, Title } from "@mantine/core";
+import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { Session, SchedulingSection } from "@/types/sessions/sessionTypes";
 import LoadingPage from "@/app/loading";
 import { usePublishSectionSchedule } from "@/features/scheduling/publishing/publishSectionSchedule";
@@ -10,11 +12,17 @@ import DownloadDaySchedulePDFButton from "@/features/scheduling/exporting/Downlo
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
 import ActivityGrid from "@/components/ActivityGrid/ActivityGrid";
 import useGenerateSectionSchedule from "@/features/scheduling/generation/hooks/useGenerateSectionSchedule.";
-import { useState } from "react";
-import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
+import useSaveSectionSchedule, { ScheduleChangedError, ScheduleConflictError } from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
 import openConfirmationModal from "./modals/ConfirmationModal";
-import PageContainer from "@/components/PageContainer";
 import useNotifications from "@/features/notifications/useNotifications";
+import useUnsavedChangesWarning from "@/hooks/useUnsavedChangesWarning";
+import PageContainer from "@/components/PageContainer";
+import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
+import useAttendeeList from "@/hooks/attendees/useAttendeeList";
+import useBunkList from "@/hooks/bunks/useBunkList";
+import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
+import useSectionList from "@/hooks/sections/useSectionList";
+import { validateSectionSchedule } from "@/features/scheduling/validation/validateSectionSchedule";
 
 interface SectionPageProps {
   sessionId: string;
@@ -27,9 +35,12 @@ export default function SectionPage(props: SectionPageProps) {
   const sessionQuery = useSession(sessionId);
   const sectionQuery = useSection(sessionId, sectionId);
 
-  if ((!sessionQuery.data && sessionQuery.isError) || (!sectionQuery.data && sectionQuery.isError)) {
-    return <p>Error loading session data</p>;
-  } else if (sessionQuery.isPending || sectionQuery.isPending) {
+  // Only show loading/error when there's no data yet. A failed background refetch keeps the cached data,
+  // and unmounting SectionPageContent then would throw away the user's unsaved edits.
+  if (!sessionQuery.data || !sectionQuery.data) {
+    if (sessionQuery.isError || sectionQuery.isError) {
+      return <p>Error loading session data</p>;
+    }
     return <LoadingPage />;
   }
 
@@ -52,16 +63,70 @@ function SectionPageContent(props: SectionPageContentProps) {
   const { session, section } = props;
 
   const generateSectionScheduleMutation = useGenerateSectionSchedule();
-  const [draft, setDraft] = useState<{ schedule: SectionSchedule; baseline: SectionSchedule } | null>(null);
-  const notifications = useNotifications();
+  const saveSectionScheduleMutation = useSaveSectionSchedule();
 
   const publishMutation = usePublishSectionSchedule();
+  const notifications = useNotifications();
 
-  const generateSchedule = () =>
-    generateSectionScheduleMutation.mutate(
-      { sessionId: session.id, sectionId: section.id },
-      { onSuccess: (data) => setDraft(data), onError: (error) => notifications.error(error.message, "Failed to generate schedule") },
+  const [draft, setDraft] = useState<{ schedule: SectionSchedule; base: SectionSchedule; generated: boolean } | null>(null);
+  const [overrideSchedule, setOverrideSchedule] = useState<SectionSchedule | null>(null);
+  const hasUnsavedChanges = draft !== null;
+  const scheduleQuery = useSectionSchedule(session.id, section.id);
+  const attendeesQuery = useAttendeeList(session.id);
+  const bunksQuery = useBunkList(session.id);
+  const daysOffQuery = useDaysOffSchedule(session.id);
+  const firstBundleQuery = useSectionList(session.id, {
+    where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
+    orderBy: [{ fieldPath: "startDate", direction: "asc" }], limit: 1,
+  }, section.type === "BUNDLE");
+  const schedule = draft?.schedule ?? scheduleQuery.data;
+  const attendees = attendeesQuery.data;
+  const bunks = bunksQuery.data;
+  const daysOff = daysOffQuery.data;
+  const firstBundle = firstBundleQuery.data;
+  const validation = useMemo(() => {
+    if (!schedule || !attendees || !bunks || !daysOff || (section.type === "BUNDLE" && !firstBundle)) return null;
+    return validateSectionSchedule({ schedule, attendees, bunks, section, daysOffSchedule: daysOff, isFirstBundleOfSession: firstBundle?.[0]?.id === section.id });
+  }, [schedule, attendees, bunks, daysOff, firstBundle, section]);
+  const validationPending = !validation && (attendeesQuery.isPending || bunksQuery.isPending || daysOffQuery.isPending || (section.type === "BUNDLE" && firstBundleQuery.isPending));
+  const override = draft != null && overrideSchedule === draft.schedule;
+
+  const handleScheduleChange = (next: SectionSchedule, previous: SectionSchedule) => {
+    if (saveSectionScheduleMutation.isPending || generateSectionScheduleMutation.isPending) return;
+    setDraft((current) => ({ schedule: next, base: current?.base ?? previous, generated: current?.generated ?? false }));
+  };
+
+  useUnsavedChangesWarning(hasUnsavedChanges);
+
+  const saveSchedule = (currentDraft: NonNullable<typeof draft>, baseline = currentDraft.base) => {
+    saveSectionScheduleMutation.mutate(
+      { sectionSchedule: currentDraft.schedule, ...(currentDraft.generated ? { overwriteBaseline: baseline } : { baseSchedule: baseline }) },
+      {
+        onSuccess: () => { setDraft(null); setOverrideSchedule(null); notifications.success("Schedule saved."); },
+        onError: (error) => {
+          if (error instanceof ScheduleChangedError) {
+            openConfirmationModal({
+              title: "The saved schedule has changed",
+              message: "Someone changed the saved schedule after this draft was generated. Saving will overwrite their changes. Continue?",
+              onConfirm: () => saveSchedule(currentDraft, error.currentSchedule),
+            });
+          } else {
+            notifications.error(error instanceof ScheduleConflictError
+              ? "Someone else changed the same assignments. Discard your changes to load the latest schedule, then redo them."
+              : "Failed to save the schedule. Your changes are still here; please try again.");
+          }
+        },
+      },
     );
+  };
+
+  const generateSchedule = () => generateSectionScheduleMutation.mutate(
+    { sessionId: session.id, sectionId: section.id },
+    {
+      onSuccess: ({ schedule, baseline }) => { saveSectionScheduleMutation.reset(); setDraft({ schedule, base: baseline, generated: true }); },
+      onError: () => notifications.error("Failed to generate the schedule. Please try again."),
+    },
+  );
 
   return (
     <PageContainer>
@@ -71,39 +136,72 @@ function SectionPageContent(props: SectionPageContentProps) {
             {session.name}
           </Title>
           <Text className="text-sm text-primary-5 mb-4 italic">
-            {`Last generated: ${
+            {`Last published: ${
               section && section.publishedAt
                 ? moment(section.publishedAt).format("MM/DD/YYYY hh:mm:ss A")
                 : "N/A"
             }`}
           </Text>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          {saveSectionScheduleMutation.isPending ? (
+            <Text className="text-sm italic">Saving...</Text>
+          ) : (
+            hasUnsavedChanges && (
+              <Text className="text-sm italic text-warning">Unsaved changes</Text>
+            )
+          )}
           <Button
             color="green"
             onClick={() =>
               openConfirmationModal({
-                title:
-                  "Generate a new schedule? You can review it before saving.",
+                title: "Generate a new schedule?",
+                message:
+                  "This will replace any unsaved edits with a new draft for review.",
                 onConfirm: generateSchedule,
-                loading:
-                  generateSectionScheduleMutation.isPending,
               })
             }
-            loading={
-              generateSectionScheduleMutation.isPending
-            }
+            loading={generateSectionScheduleMutation.isPending}
+            disabled={saveSectionScheduleMutation.isPending}
           >
             GENERATE
           </Button>
           <Button
             color="green"
-            disabled={!!draft}
+            onClick={() => draft && saveSchedule(draft)}
+            loading={saveSectionScheduleMutation.isPending}
+            disabled={!hasUnsavedChanges || validationPending || ((!validation || !validation.isValid) && !override) || generateSectionScheduleMutation.isPending}
+          >
+            SAVE
+          </Button>
+          <Button
+            color="neutral"
+            variant="outline"
+            onClick={() => { saveSectionScheduleMutation.reset(); setOverrideSchedule(null); setDraft(null); }}
+            disabled={!hasUnsavedChanges || saveSectionScheduleMutation.isPending || generateSectionScheduleMutation.isPending}
+          >
+            DISCARD
+          </Button>
+          <Button
+            color="green"
+            // Don't stamp publishedAt on a schedule that's about to be replaced or isn't fully saved yet
+            disabled={
+              hasUnsavedChanges ||
+              generateSectionScheduleMutation.isPending ||
+              saveSectionScheduleMutation.isPending
+            }
+            loading={publishMutation.isPending}
             onClick={() => {
-              publishMutation.mutate({
-                sessionId: session.id,
-                sectionId: section.id,
-              });
+              publishMutation.mutate(
+                {
+                  sessionId: session.id,
+                  sectionId: section.id,
+                },
+                {
+                  onSuccess: () => notifications.success("Schedule published."),
+                  onError: () => notifications.error("Failed to publish the schedule. Please try again."),
+                },
+              );
             }}
           >
             PUBLISH
@@ -112,11 +210,27 @@ function SectionPageContent(props: SectionPageContentProps) {
             sectionId={section.id}
             sessionId={session.id}
             date={section.startDate}
-            disabled={!!draft}
+            disabled={hasUnsavedChanges}
           />
         </div>
       </div>
-      <ActivityGrid sessionId={session.id} sectionId={section.id} draft={draft} onClearDraft={() => setDraft(null)} />
+      <ActivityGrid
+        sessionId={session.id}
+        sectionId={section.id}
+        draftSchedule={draft?.schedule}
+        onScheduleChange={handleScheduleChange}
+        editingDisabled={saveSectionScheduleMutation.isPending || generateSectionScheduleMutation.isPending}
+      />
+      {validation ? (
+        <Alert color={validation.isValid ? "yellow" : "red"} title="Schedule requirements">
+          {validation.issues.length === 0 ? <Text>All requirements are met.</Text> : (
+            <ul className="list-disc pl-5">{validation.issues.map((issue, index) => <li key={index}><strong>{issue.severity === "error" ? "Error" : "Warning"}:</strong> {issue.message}</li>)}</ul>
+          )}
+        </Alert>
+      ) : <Alert color="yellow" title="Schedule requirements">{validationPending ? "Checking requirements…" : "Requirements could not be checked. Try again before saving."}</Alert>}
+      {draft && !validationPending && (!validation || !validation.isValid) && (
+        <Checkbox label={!validation ? "Save without checking requirements" : "Override requirements and allow saving"} checked={override} onChange={(event) => setOverrideSchedule(event.currentTarget.checked ? draft.schedule : null)} />
+      )}
     </PageContainer>
   );
 }
