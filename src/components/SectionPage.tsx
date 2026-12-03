@@ -190,6 +190,7 @@ function SectionPageContent(props: SectionPageContentProps) {
             sectionId={section.id}
             sessionId={session.id}
             date={section.startDate}
+            disabled={hasUnsavedChanges}
           />
         </div>
       </div>
