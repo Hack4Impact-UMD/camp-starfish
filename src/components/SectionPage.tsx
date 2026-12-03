@@ -64,20 +64,23 @@ function SectionPageContent(props: SectionPageContentProps) {
 
   // Unsaved manual edits to the schedule (from drag & drop), plus the saved schedule they were made on top of,
   // so saving only writes what changed and can detect edits made elsewhere. null = showing the saved schedule.
-  const [draft, setDraft] = useState<{ schedule: SectionSchedule; base: SectionSchedule } | null>(null);
+  // A null base marks a schedule that must overwrite the saved one (a generated schedule that hasn't been saved
+  // yet, e.g. because saving it failed), so saving it again overwrites instead of looking for changed lists.
+  const [draft, setDraft] = useState<{ schedule: SectionSchedule; base: SectionSchedule | null } | null>(null);
   const hasUnsavedChanges = draft !== null;
 
   const handleScheduleChange = (schedule: SectionSchedule, previousSchedule: SectionSchedule) =>
-    setDraft((current) => ({ schedule, base: current?.base ?? previousSchedule }));
+    setDraft((current) => ({ schedule, base: current ? current.base : previousSchedule }));
 
   useUnsavedChangesWarning(hasUnsavedChanges);
 
-  /** Saves a schedule. With a base, only the edits made on top of it are saved; without one, the whole schedule is overwritten. */
-  const saveSchedule = (schedule: SectionSchedule, base: SectionSchedule | undefined, successMessage: string) => {
-    // Show the schedule being saved right away, so edits made during the save build on it
-    setDraft({ schedule, base: base ?? schedule });
+  /** Saves a schedule. With a base, only the edits made on top of it are saved; with a null base, the whole schedule is overwritten. */
+  const saveSchedule = (schedule: SectionSchedule, base: SectionSchedule | null, successMessage: string) => {
+    // Show the schedule being saved right away, so edits made during the save build on it.
+    // Keep the base as is: if the save fails, retrying must save the same way (in particular, overwrite again).
+    setDraft({ schedule, base });
     saveSectionScheduleMutation.mutate(
-      { sectionSchedule: schedule, baseSchedule: base },
+      { sectionSchedule: schedule, baseSchedule: base ?? undefined },
       {
         onSuccess: (_data, { sectionSchedule }) => {
           // Only clear the draft if no edits were made while saving; otherwise keep the newer edits unsaved,
@@ -108,7 +111,7 @@ function SectionPageContent(props: SectionPageContentProps) {
         onSuccess: (data) =>
           saveSchedule(
             { ...data, sessionId: session.id, sectionId: section.id },
-            undefined,
+            null,
             "Schedule generated and saved.",
           ),
         onError: () => notifications.error("Failed to generate the schedule. Please try again."),
