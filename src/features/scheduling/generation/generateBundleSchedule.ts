@@ -150,7 +150,9 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
     if (yesyesListGroup.some(counselorId => Object.values(newSchedule.blocks[blockId].activities).some(activity => activity.staffIds.includes(counselorId)))) {
       const alternatePeriodsOff = Object.keys(newSchedule.alternatePeriodsOff);
       const chosenAlternatePeriodOff = shuffle(alternatePeriodsOff)[0];
-      newSchedule.alternatePeriodsOff[chosenAlternatePeriodOff].push(...yesyesListGroup);
+      if (chosenAlternatePeriodOff !== undefined) {
+        newSchedule.alternatePeriodsOff[chosenAlternatePeriodOff].push(...yesyesListGroup);
+      }
     } else {
       newSchedule.blocks[blockId].periodsOff.push(...yesyesListGroup);
     }
