@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Text, Title } from "@mantine/core";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { Session, SchedulingSection } from "@/types/sessions/sessionTypes";
@@ -90,6 +90,10 @@ function SectionPageContent(props: SectionPageContentProps) {
   }, [schedule, attendees, bunks, daysOff, firstBundle, section]);
   const validationPending = !validation && (attendeesQuery.isPending || bunksQuery.isPending || daysOffQuery.isPending || (section.type === "BUNDLE" && firstBundleQuery.isPending));
   const override = draft != null && overrideSchedule === draft.schedule;
+  const latestSaveState = useRef({ draft, validation, validationPending, override });
+  useLayoutEffect(() => {
+    latestSaveState.current = { draft, validation, validationPending, override };
+  }, [draft, validation, validationPending, override]);
 
   const handleScheduleChange = (next: SectionSchedule, previous: SectionSchedule) => {
     if (saveSectionScheduleMutation.isPending || generateSectionScheduleMutation.isPending) return;
@@ -99,6 +103,15 @@ function SectionPageContent(props: SectionPageContentProps) {
   useUnsavedChangesWarning(hasUnsavedChanges);
 
   const saveSchedule = (currentDraft: NonNullable<typeof draft>, baseline = currentDraft.base) => {
+    const current = latestSaveState.current;
+    if (current.draft !== currentDraft) {
+      notifications.error("The draft has changed. Review it before saving again.");
+      return;
+    }
+    if (current.validationPending || ((!current.validation || !current.validation.isValid) && !current.override)) {
+      notifications.error("The schedule requirements have changed or could not be checked. Review them and select the override if needed before saving.");
+      return;
+    }
     saveSectionScheduleMutation.mutate(
       { sectionSchedule: currentDraft.schedule, ...(currentDraft.generated ? { overwriteBaseline: baseline } : { baseSchedule: baseline }) },
       {
@@ -111,6 +124,11 @@ function SectionPageContent(props: SectionPageContentProps) {
               onConfirm: () => saveSchedule(currentDraft, error.currentSchedule),
             });
           } else {
+            if (error instanceof ScheduleConflictError) {
+              void scheduleQuery.refetch({ throwOnError: true }).catch(() => {
+                notifications.error("Could not refresh the saved schedule. Try again before discarding your changes.");
+              });
+            }
             notifications.error(error instanceof ScheduleConflictError
               ? "Someone else changed the same assignments. Discard your changes to load the latest schedule, then redo them."
               : "Failed to save the schedule. Your changes are still here; please try again.");
