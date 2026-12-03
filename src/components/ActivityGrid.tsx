@@ -9,15 +9,23 @@ import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import LoadingPage from "@/app/loading";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
-import { getAttendeeGroups } from "@/features/scheduling/generation/schedulingUtils";
+import { getAttendeeGroups, getAttendeeName } from "@/features/scheduling/generation/schedulingUtils";
 import useSection from "@/hooks/sections/useSection";
 import { isSchedulingSection } from "@/types/sessions/sessionTypeGuards";
 import {
+  getActivityName,
   getBlockIndexFromNum,
   getBlocksInOrder,
 } from "@/types/scheduling/schedulingUtils";
 import { DragDropContext, DropResult } from "@hello-pangea/dnd";
-import { moveAssignment } from "@/features/scheduling/editing/moveAssignment";
+import {
+  canAssignToActivity,
+  moveAssignment,
+  parseAssignmentItemId,
+  parseAssignmentListId,
+} from "@/features/scheduling/editing/moveAssignment";
+import { isBundleActivity } from "@/types/scheduling/schedulingTypeGuards";
+import openConfirmationModal from "@/components/modals/ConfirmationModal";
 import { MdAdd } from "react-icons/md";
 import openEditBlockModal from "@/features/scheduling/blockManagement/components/EditBlockModal";
 import { STRUCTURE_LOCKED_MESSAGE } from "@/components/ActivityGridRow";
@@ -86,17 +94,39 @@ export function ActivityGridContent(props: ActivityGridContentProps) {
     [attendees],
   );
 
+  const camperAgeGroups = useMemo(
+    () => Object.fromEntries(attendeeGroups.campers.map((camper) => [camper.attendeeId, camper.ageGroup])),
+    [attendeeGroups],
+  );
+
   const handleDragEnd = (result: DropResult) => {
-    const { source, destination } = result;
+    const { source, destination, draggableId } = result;
     if (!destination) return;
     const updatedSchedule = moveAssignment(
       schedule,
       { listId: source.droppableId, index: source.index },
       { listId: destination.droppableId, index: destination.index },
     );
-    if (updatedSchedule !== schedule) {
-      onScheduleChange(updatedSchedule);
+    if (updatedSchedule === schedule) return;
+
+    // Bundle activities are meant for one age group: confirm before moving a camper into the other age group's activity
+    const item = parseAssignmentItemId(draggableId);
+    const to = parseAssignmentListId(destination.droppableId);
+    const toActivity = to ? schedule.blocks[to.blockId]?.activities[to.activityId] : undefined;
+    const isNewActivity = source.droppableId !== destination.droppableId;
+    if (item && toActivity && isNewActivity && isBundleActivity(toActivity) && !canAssignToActivity(item.location.field, item.assigneeId, toActivity, camperAgeGroups)) {
+      const camperName = getAttendeeName(attendeeGroups.attendeesById, item.assigneeId);
+      openConfirmationModal({
+        title: "Move camper to a different age group?",
+        message: `${camperName} (${camperAgeGroups[item.assigneeId]}) is being moved into ${getActivityName(toActivity)}, which is a ${toActivity.ageGroup} activity. Are you sure?`,
+        onConfirm: () => onScheduleChange(updatedSchedule),
+        // Not destructive (it's an unsaved, reversible edit), so don't use the default red
+        confirmColor: "green",
+      });
+      return;
     }
+
+    onScheduleChange(updatedSchedule);
   };
 
   return (

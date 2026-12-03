@@ -8,6 +8,8 @@ interface ConfirmationModalProps {
   onConfirm: (() => void) | (() => Promise<void>);
   loading?: boolean;
   disabled?: boolean;
+  /** Confirm button color. Defaults to red for destructive actions; pass e.g. "green" for non-destructive confirmations. */
+  confirmColor?: string;
 }
 
 type ConfirmationModalContentProps = Required<Pick<ConfirmationModalProps, "title" | "message">>;
@@ -32,6 +34,7 @@ export default function openConfirmationModal(props: ConfirmationModalProps) {
     onConfirm,
     loading = false,
     disabled = false,
+    confirmColor = "error",
   } = props;
   modals.openConfirmModal({
     children: <ConfirmationModalContent title={title} message={message} />,
@@ -43,7 +46,7 @@ export default function openConfirmationModal(props: ConfirmationModalProps) {
       cancel: "Cancel",
     },
     onConfirm,
-    confirmProps: { color: "error", loading, disabled },
+    confirmProps: { color: confirmColor, loading, disabled },
     cancelProps: { color: "gray", disabled },
     groupProps: { className: "flex flex-row justify-center" },
     withCloseButton: false,

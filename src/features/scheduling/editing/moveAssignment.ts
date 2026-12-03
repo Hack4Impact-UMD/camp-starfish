@@ -1,4 +1,6 @@
 import { ActivityWithAssignments, SectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { isBundleActivity } from "@/types/scheduling/schedulingTypeGuards";
+import { AgeGroup } from "@/types/sessions/sessionTypes";
 import { UUIDV4 } from "@/types/utils/idTypes";
 
 export const ASSIGNMENT_FIELDS = ["camperIds", "staffIds", "adminIds", "bunkNums"] as const;
@@ -44,6 +46,34 @@ export function parseAssignmentListId(listId: string): AssignmentListLocation | 
   return { blockId: blockId as UUIDV4, activityId: activityId as UUIDV4, field: field as AssignmentField };
 }
 
+/** Inverse of getAssignmentItemId. */
+export function parseAssignmentItemId(itemId: string): { location: AssignmentListLocation; assigneeId: number } | null {
+  const separatorIndex = itemId.lastIndexOf(SEPARATOR);
+  const location = parseAssignmentListId(itemId.slice(0, separatorIndex));
+  const assigneeId = Number(itemId.slice(separatorIndex + 1));
+  if (separatorIndex === -1 || !location || !Number.isInteger(assigneeId)) {
+    return null;
+  }
+  return { location, assigneeId };
+}
+
+/**
+ * Bundle activities are meant for one age group. Returns false when a camper would be placed in an activity for the
+ * other age group, so the UI can ask for confirmation. Jamboree activities, non-camper assignees and unknown campers return true.
+ */
+export function canAssignToActivity(
+  field: AssignmentField,
+  assigneeId: number,
+  activity: ActivityWithAssignments | undefined,
+  camperAgeGroups: Record<number, AgeGroup> = {},
+): boolean {
+  if (field !== "camperIds" || !activity || !isBundleActivity(activity)) {
+    return true;
+  }
+  const camperAgeGroup = camperAgeGroups[assigneeId];
+  return camperAgeGroup === undefined || camperAgeGroup === activity.ageGroup;
+}
+
 function getAssignmentList(activity: ActivityWithAssignments | undefined, field: AssignmentField): number[] | undefined {
   const list = (activity as Partial<Record<AssignmentField, number[]>> | undefined)?.[field];
   return Array.isArray(list) ? list : undefined;
@@ -53,6 +83,7 @@ function getAssignmentList(activity: ActivityWithAssignments | undefined, field:
  * Returns a copy of the schedule with one assignee moved from the source list to the destination list.
  * Returns the original schedule unchanged if the move is invalid
  * (different block or role, unknown list, or the assignee is already in the destination activity).
+ * Age groups aren't enforced here: see canAssignToActivity, which the UI uses to ask for confirmation.
  */
 export function moveAssignment(schedule: SectionSchedule, source: AssignmentPosition, destination: AssignmentPosition): SectionSchedule {
   const from = parseAssignmentListId(source.listId);
