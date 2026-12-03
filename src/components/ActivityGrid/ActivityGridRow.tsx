@@ -1,4 +1,4 @@
-import { Text, ActionIcon, ScrollArea, Badge, Menu } from "@mantine/core";
+import { Text, ActionIcon, ScrollArea, Badge, Menu, Tooltip } from "@mantine/core";
 import ActivityGridCell from "@/components/ActivityGrid/ActivityGridCell";
 import {
   MdAdd,
@@ -18,6 +18,7 @@ import useNotifications from "@/features/notifications/useNotifications";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import blockQueryOptions from "@/features/scheduling/blockManagement/hooks/blockQueryOptions";
 import openConfirmationModal from "../modals/ConfirmationModal";
+import { STRUCTURE_LOCKED_MESSAGE, useScheduleDraft } from "./ScheduleDraftContext";
 
 interface ActivityGridRowProps {
   sessionId: string;
@@ -29,8 +30,10 @@ interface ActivityGridRowProps {
 export default function ActivityGridRow(props: ActivityGridRowProps) {
   const { sessionId, sectionId, blockId, index } = props;
 
+  const { draftSchedule, isStructureLocked } = useScheduleDraft();
   const blockQuery = useSuspenseQuery(blockQueryOptions({ sessionId, sectionId, blockId }));
-  const block = blockQuery.data;
+  // Rows are rendered from the draft while there is one, so its block always exists there
+  const block = draftSchedule?.blocks[blockId] ?? blockQuery.data;
 
   const notifications = useNotifications();
 
@@ -51,8 +54,10 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
+            {isStructureLocked && <Menu.Label>{STRUCTURE_LOCKED_MESSAGE}</Menu.Label>}
             <Menu.Item
               leftSection={<MdEdit />}
+              disabled={isStructureLocked}
               onClick={() =>
                 openEditBlockModal({
                   mode: "UPDATE",
@@ -68,6 +73,7 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
             <Menu.Item
               color="error"
               leftSection={<MdDelete />}
+              disabled={isStructureLocked}
               onClick={() =>
                 openConfirmationModal({
                   title: `Are you sure you want to delete "Block ${index}"`,
@@ -91,23 +97,29 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
         </div>
       </div>
 
-      <ActionIcon
-        classNames={{
-          root: "w-full h-full rounded-none border border-solid border-neutral-5",
-        }}
-        variant="subtle"
-        size="xs"
-        onClick={() =>
-          openCreateActivityModal({
-            sessionId,
-            sectionId,
-            blockId,
-          })
-        }
-        aria-label={`Add Activity to Block ${index}`}
-      >
-        <MdAdd size={40} />
-      </ActionIcon>
+      <Tooltip label={STRUCTURE_LOCKED_MESSAGE} disabled={!isStructureLocked}>
+        {/* data-disabled (not disabled) so the tooltip still receives hover events */}
+        <ActionIcon
+          classNames={{
+            root: "w-full h-full rounded-none border border-solid border-neutral-5",
+          }}
+          variant="subtle"
+          size="xs"
+          data-disabled={isStructureLocked || undefined}
+          aria-disabled={isStructureLocked}
+          onClick={() => {
+            if (isStructureLocked) return;
+            openCreateActivityModal({
+              sessionId,
+              sectionId,
+              blockId,
+            });
+          }}
+          aria-label={`Add Activity to Block ${index}`}
+        >
+          <MdAdd size={40} />
+        </ActionIcon>
+      </Tooltip>
       <ActionIcon
         classNames={{
           root: "w-full h-full rounded-none border border-solid border-neutral-5",
@@ -130,7 +142,7 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
           >
             {objectKeys(block.activities).map((activityId, i) => (
               <div
-                key={i}
+                key={activityId}
                 className="grid grid-cols-subgrid grid-rows-subgrid row-start-1 row-end-4"
                 style={{
                   gridColumnStart: 2 * i + 1,

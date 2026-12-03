@@ -11,7 +11,7 @@ type ActivityIdentifier = {
   activityId: UUIDV4;
 }
 
-const selectActivityFactory = memoize((ids: Pick<ActivityIdentifier, "blockId" | "activityId">) => (sectionSchedule: SectionSchedule) => sectionSchedule.blocks[ids.blockId].activities[ids.activityId], { maxSize: 100 });
+const selectActivityFactory = memoize((ids: Pick<ActivityIdentifier, "blockId" | "activityId">) => (sectionSchedule: SectionSchedule) => sectionSchedule.blocks[ids.blockId]?.activities[ids.activityId], { maxSize: 100 });
 
 export default function activityQueryOptions(ids: ActivityIdentifier) {
   const { sessionId, sectionId, blockId, activityId } = ids;

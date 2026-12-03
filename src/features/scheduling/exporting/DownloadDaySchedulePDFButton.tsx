@@ -23,12 +23,14 @@ interface DownloadDaySchedulePDFButtonProps {
   sessionId: string;
   sectionId: string;
   date: Moment;
+  /** Disables the export, e.g. while there are unsaved edits, since the PDF is built from the saved schedule. */
+  disabled?: boolean;
 }
 
 export default function DownloadDaySchedulePDFButton(
   props: DownloadDaySchedulePDFButtonProps,
 ) {
-  const { sessionId, sectionId, date } = props;
+  const { sessionId, sectionId, date, disabled = false } = props;
 
   const attendeesQuery = useAttendeeList(sessionId);
   const sectionQuery = useSection(sessionId, sectionId);
@@ -50,7 +52,10 @@ export default function DownloadDaySchedulePDFButton(
 
   const notifications = useNotifications();
 
-  if (
+  if (disabled) {
+    // A plain button, not wrapped in the download link, so clicking can't download
+    return cloneElement(baseExportButton, { disabled: true });
+  } else if (
     attendeesQuery.status === "error" ||
     freeplayQuery.status === "error" ||
     sectionQuery.status === "error" ||
