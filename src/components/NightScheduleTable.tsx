@@ -135,7 +135,7 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
             staffByBunk[bunkNum].map((att) => att.attendeeId) || [],
           );
           const staffOff = staffInBunk.filter((staffId: number) => {
-            return daysOffSchedule.daysOffByCounselorId[staffId].some(
+            return daysOffSchedule.daysOffByCounselorId[staffId]?.some(
               (dayOff) => dayOff.isSame(date, "day"),
             );
           });
@@ -153,7 +153,7 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
           const roverStaff = allStaffInBunk.filter((staffId: number) => {
             if (assignedStaff.has(staffId)) return false;
             if (
-              daysOffSchedule.daysOffByCounselorId[staffId].some((dayOff) =>
+              daysOffSchedule.daysOffByCounselorId[staffId]?.some((dayOff) =>
                 dayOff.isSame(date, "day"),
               )
             )

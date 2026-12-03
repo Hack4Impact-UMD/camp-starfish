@@ -38,6 +38,7 @@ interface ActivityGridProps {
   draftSchedule?: SectionSchedule | null;
   /** Called when an assignee is dragged to a new position, with the edited schedule and the schedule it was edited from. */
   onScheduleChange: (schedule: SectionSchedule, previousSchedule: SectionSchedule) => void;
+  editingDisabled?: boolean;
 }
 
 export default function ActivityGrid(props: ActivityGridProps) {
@@ -66,7 +67,7 @@ function ActivityGridContent(props: ActivityGridProps) {
 }
 
 function ActivityGridSchedule(props: ActivityGridProps) {
-  const { sessionId, sectionId, draftSchedule, onScheduleChange } = props;
+  const { sessionId, sectionId, draftSchedule, onScheduleChange, editingDisabled } = props;
 
   const scheduleQuery = useSuspenseQuery(
     sectionScheduleQueryOptions(sessionId, sectionId),
@@ -87,6 +88,7 @@ function ActivityGridSchedule(props: ActivityGridProps) {
   );
 
   const handleDragEnd = (result: DropResult) => {
+    if (editingDisabled) return;
     const { source, destination, draggableId } = result;
     if (!destination) return;
     const updatedSchedule = moveAssignment(

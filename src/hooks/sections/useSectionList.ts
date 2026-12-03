@@ -31,6 +31,6 @@ export function getUseSectionListOptions(sessionId: string, firestoreQueryOption
   });
 }
 
-export default function useSectionList(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<SectionDoc> = {}) {
-  return useInfiniteQuery(getUseSectionListOptions(sessionId, firestoreQueryOptions));
+export default function useSectionList(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<SectionDoc> = {}, enabled = true) {
+  return useInfiniteQuery({ ...getUseSectionListOptions(sessionId, firestoreQueryOptions), enabled });
 }

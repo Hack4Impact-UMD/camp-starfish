@@ -236,7 +236,7 @@ export default function DirectoryTableView({
         },
         {
           accessorFn: (row) =>
-            daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId].map(
+            daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId]?.map(
               (d) => d.format("YYYY-MM-DD"),
             ),
           header: "Days Off",
@@ -283,7 +283,7 @@ export default function DirectoryTableView({
 
         {
           accessorFn: (row) =>
-            daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId].map(
+            daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId]?.map(
               (d) => d.format("YYYY-MM-DD"),
             ),
           header: "Days Off",

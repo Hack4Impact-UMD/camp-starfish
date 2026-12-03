@@ -21,6 +21,22 @@ interface SaveSectionScheduleRequest {
    * (or deleted their block/activity) in the meantime. If omitted, the whole schedule is overwritten (e.g. after generating).
    */
   baseSchedule?: SectionSchedule;
+  overwriteBaseline?: SectionSchedule;
+}
+
+export class ScheduleChangedError extends Error {
+  constructor(public currentSchedule: SectionSchedule) {
+    super("The saved schedule has changed.");
+  }
+}
+
+function normalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value && typeof value === "object") {
+    if ("toJSON" in value && typeof value.toJSON === "function") return value.toJSON();
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, normalize(item)]));
+  }
+  return value;
 }
 
 /** Thrown when the schedule was changed elsewhere in a way that conflicts with the edits being saved. */
@@ -31,9 +47,9 @@ export class ScheduleConflictError extends Error {
   }
 }
 
-async function overwriteSectionSchedule(sectionSchedule: SectionSchedule): Promise<SectionSchedule> {
+async function overwriteSectionSchedule(sectionSchedule: SectionSchedule, baseline?: SectionSchedule): Promise<SectionSchedule> {
   const { sessionId, sectionId, ...doc } = sectionSchedule;
-  await setSectionScheduleDoc(sessionId, sectionId, {
+  const docToSave = {
     ...doc,
     blocks: objectEntries(doc.blocks).reduce((acc, [blockId, block]) => ({
       ...acc,
@@ -43,7 +59,16 @@ async function overwriteSectionSchedule(sectionSchedule: SectionSchedule): Promi
         endTime: Timestamp.fromDate(block.endTime.toDate())
       }
     }), {})
-  });
+  };
+  if (baseline) {
+    await runTransaction(db, async (transaction) => {
+      const current = await getSectionScheduleDoc(sessionId, sectionId, transaction);
+      if (JSON.stringify(normalize(current)) !== JSON.stringify(normalize(baseline))) throw new ScheduleChangedError(current);
+      await setSectionScheduleDoc(sessionId, sectionId, docToSave, transaction);
+    });
+  } else {
+    await setSectionScheduleDoc(sessionId, sectionId, docToSave);
+  }
   return sectionSchedule;
 }
 
@@ -76,10 +101,10 @@ async function saveScheduleEdits(sectionSchedule: SectionSchedule, baseSchedule:
   });
 }
 
-export async function saveSectionSchedule({ sectionSchedule, baseSchedule }: SaveSectionScheduleRequest): Promise<SectionSchedule> {
+export async function saveSectionSchedule({ sectionSchedule, baseSchedule, overwriteBaseline }: SaveSectionScheduleRequest): Promise<SectionSchedule> {
   return baseSchedule
     ? saveScheduleEdits(sectionSchedule, baseSchedule)
-    : overwriteSectionSchedule(sectionSchedule);
+    : overwriteSectionSchedule(sectionSchedule, overwriteBaseline);
 }
 
 export default function useSaveSectionSchedule() {
