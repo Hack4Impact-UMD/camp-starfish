@@ -44,6 +44,7 @@ import usePersonList from "@/hooks/people/usePersonList";
 import LoadingPage from "../loading";
 import ErrorPage from "../error";
 import openUploadPeopleCsvModal from "@/components/UploadPeopleCsvModal/UploadPeopleCsvModal";
+import PageContainer from "@/components/PageContainer";
 
 const ROLE_COLORS: Record<Role, string> = {
   ADMIN: "error",
@@ -140,7 +141,7 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
   const hasFilters = !!globalFilter || !!roleFilter;
 
   return (
-    <div className="flex flex-col w-6/7 grow mx-auto px-4 py-6 gap-6">
+    <PageContainer>
       <div className="flex flex-col gap-xs">
         <Breadcrumbs separator=">>">
           {[{ title: "PEOPLE", href: "/people" }].map((breadcrumb) => (
@@ -314,6 +315,6 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
           </Text>
         </Flex>
       </Paper>
-    </div>
+    </PageContainer>
   );
 }

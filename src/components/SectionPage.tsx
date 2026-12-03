@@ -10,12 +10,13 @@ import useSession from "@/hooks/sessions/useSession";
 import useSection from "@/hooks/sections/useSection";
 import DownloadDaySchedulePDFButton from "@/features/scheduling/exporting/DownloadDaySchedulePDFButton";
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
-import ActivityGrid from "@/components/ActivityGrid";
+import ActivityGrid from "@/components/ActivityGrid/ActivityGrid";
 import useGenerateSectionSchedule from "@/features/scheduling/generation/hooks/useGenerateSectionSchedule.";
 import useSaveSectionSchedule, { ScheduleConflictError } from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
 import openConfirmationModal from "./modals/ConfirmationModal";
 import useNotifications from "@/features/notifications/useNotifications";
 import useUnsavedChangesWarning from "@/hooks/useUnsavedChangesWarning";
+import PageContainer from "@/components/PageContainer";
 
 interface SectionPageProps {
   sessionId: string;
@@ -115,7 +116,7 @@ function SectionPageContent(props: SectionPageContentProps) {
     );
 
   return (
-    <div className="flex flex-col gap-md p-md">
+    <PageContainer>
       <div className="flex flex-col gap-md md:flex-row md:items-center md:justify-between">
         <div>
           <Title order={1} className="text-2xl mb-2 font-bold">
@@ -206,6 +207,6 @@ function SectionPageContent(props: SectionPageContentProps) {
         draftSchedule={draft?.schedule}
         onScheduleChange={handleScheduleChange}
       />
-    </div>
+    </PageContainer>
   );
 }

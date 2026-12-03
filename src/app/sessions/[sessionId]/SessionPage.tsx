@@ -3,6 +3,7 @@ import { Flex, Title, Text } from "@mantine/core";
 import moment from "moment";
 import SessionCalendar from "./SessionCalendar";
 import { SmallDirectoryBlock } from "@/components/SmallDirectoryBlock";
+import PageContainer from "@/components/PageContainer";
 
 interface SessionPageProps {
   session: Session;
@@ -15,7 +16,7 @@ export default function SessionPage(props: SessionPageProps) {
   const sessionEndDate = moment(session.endDate);
 
   return (
-    <Flex className="flex-col self-center w-4/5 gap-5">
+    <PageContainer>
       <Flex className="flex-row items-center gap-lg">
         <Title
           order={1}
@@ -34,6 +35,6 @@ export default function SessionPage(props: SessionPageProps) {
         <SessionCalendar sessionId={session.id} />
         <SmallDirectoryBlock sessionId={session.id} />
       </div>
-    </Flex>
+    </PageContainer>
   );
 }

@@ -4,30 +4,34 @@ import { ReactNode } from "react";
 import { Box } from "@mantine/core";
 import { Draggable, Droppable } from "@hello-pangea/dnd";
 import classNames from "classnames";
-import { ActivityWithAssignments } from "@/types/scheduling/schedulingTypes";
-import { Attendee, SchedulingSection } from "@/types/sessions/sessionTypes";
+import { Attendee } from "@/types/sessions/sessionTypes";
 import { isIndividualActivityAssignments } from "@/types/scheduling/schedulingTypeGuards";
 import { getActivityName } from "@/types/scheduling/schedulingUtils";
 import { getFullName } from "@/types/people/personUtils";
 import {
-  AttendeeGroups,
+  getAttendeeGroups,
   getAttendeeName,
 } from "@/features/scheduling/generation/schedulingUtils";
-import { openActivityModal } from "@/components/ActivityModal";
 import { UUIDV4 } from "@/types/utils/idTypes";
+import {
+  useSuspenseInfiniteQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
+import activityQueryOptions from "@/features/scheduling/activityManagement/hooks/activityQueryOptions";
 import {
   AssignmentField,
   getAssignmentItemId,
   getAssignmentListId,
   getAssignmentListType,
 } from "@/features/scheduling/editing/moveAssignment";
+import { useScheduleDraft } from "./ScheduleDraftContext";
 
 interface ActivityGridCellProps {
-  activity: ActivityWithAssignments;
-  activityId: UUIDV4;
+  sessionId: string;
+  sectionId: string;
   blockId: UUIDV4;
-  section: SchedulingSection;
-  attendeeGroups: AttendeeGroups;
+  activityId: UUIDV4;
 }
 
 interface AssignmentListProps {
@@ -105,8 +109,20 @@ function BunkRoster(props: BunkRosterProps) {
 }
 
 export default function ActivityGridCell(props: ActivityGridCellProps) {
-  const { activity, activityId, blockId, section, attendeeGroups } = props;
-  const { campers, staff, admins, attendeesById, campersByBunk, staffByBunk } =
+  const { sessionId, sectionId, blockId, activityId } = props;
+
+  const { draftSchedule } = useScheduleDraft();
+  const activityQuery = useSuspenseQuery(
+    activityQueryOptions({ sessionId, sectionId, blockId, activityId }),
+  );
+  // Cells are rendered from the draft while there is one, so its activity always exists there
+  const activity = draftSchedule?.blocks[blockId]?.activities[activityId] ?? activityQuery.data;
+
+  const attendeesQuery = useSuspenseInfiniteQuery(
+    attendeeListQueryOptions(sessionId),
+  );
+  const attendeeGroups = getAttendeeGroups(attendeesQuery.data);
+  const { attendeesById, campersByBunk, staffByBunk } =
     attendeeGroups;
 
   const listProps = { blockId, activityId };
@@ -123,12 +139,7 @@ export default function ActivityGridCell(props: ActivityGridCellProps) {
 
   return (
     <>
-      <Box
-        className="col-start-1 col-end-3 text-center font-bold bg-[#FFF7D5] p-[6px] text-[0.9rem] tracking-[0.3px] border border-[#001B2A] cursor-pointer"
-        onClick={() =>
-          openActivityModal({ section, blockId, activity, campers, staff, admins })
-        }
-      >
+      <Box className="col-start-1 col-end-3 text-center font-bold bg-[#FFF7D5] p-[6px] text-[0.9rem] tracking-[0.3px] border border-[#001B2A]">
         {getActivityName(activity)}
       </Box>
       <div className="font-bold bg-[#DEE1E3] px-2 py-1 text-center border border-[#001B2A]">

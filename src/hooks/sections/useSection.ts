@@ -1,13 +1,13 @@
 import { getSectionDoc } from "@/data/firestore/sections";
-import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
-export function sectionQueryOptions(sessionId: string | undefined, sectionId: string | undefined) {
+export function sectionQueryOptions(sessionId: string, sectionId: string) {
   return queryOptions({
     queryKey: ['sessions', sessionId, 'sections', sectionId],
-    queryFn: sectionId && sessionId ? (() => getSectionDoc(sessionId, sectionId)) : skipToken,
+    queryFn: () => getSectionDoc(sessionId, sectionId),
   })
 }
 
-export default function useSection(sessionId: string | undefined, sectionId: string | undefined) {
+export default function useSection(sessionId: string, sectionId: string) {
   return useQuery(sectionQueryOptions(sessionId, sectionId));
 }

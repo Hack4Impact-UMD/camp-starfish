@@ -4,6 +4,7 @@ export type DistributiveKeyof<T> = T extends T ? keyof T : never
 export type NonEmptyArray<T> = [T, ...T[]]
 export type Nullable<T> = { [K in keyof T]: T[K] | null; };
 export type StrictExtract<T, U extends T> = Extract<T, Partial<U>>;
+export type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
 type TypedObjectKeys<T extends object> = (keyof T)[];
 export function objectKeys<T extends object>(obj: T): TypedObjectKeys<T> {

@@ -9,10 +9,10 @@ import {
   useAddAttendeesModalActions,
   useAdditionalStaffData,
 } from "./AddAttendeesModalStore";
-import { getUsePersonDirectoryOptions } from "@/hooks/people/usePersonDirectory";
+import { personDirectoryQueryOptions } from "@/hooks/people/usePersonDirectory";
 import { getFullName } from "@/types/people/personUtils";
 import { Button, Checkbox, NumberInput, Table } from "@mantine/core";
-import { getObjectKeysAsNumbers } from "@/utils/stringUtils";
+import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { useMemo } from "react";
 import { Name } from "@/types/people/personTypes";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -29,10 +29,10 @@ export default function InputStaffDataScreen() {
   const { prevStep, nextStep, setBunk, setIsLeadBunkCounselor } =
     useAddAttendeesModalActions();
 
-  const personDirectoryQuery = useSuspenseQuery(getUsePersonDirectoryOptions());
+  const personDirectoryQuery = useSuspenseQuery(personDirectoryQueryOptions());
 
   const data = useMemo(() => {
-    const staffIds = getObjectKeysAsNumbers(additionalStaffData);
+    const staffIds = objectKeysAsNumbers(additionalStaffData);
     return staffIds.map((stafferId) => ({
       stafferId,
       name: personDirectoryQuery.data[stafferId].name,

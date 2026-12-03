@@ -6,7 +6,7 @@ import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 import { TanstackQueryFirestorePageParam } from "../types/tanstackQueryTypes";
 import { flattenFirestoreInfiniteData } from "../utils";
 
-export function getUseAttendeeListOptions(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<AttendeeDoc> = {}) {
+export function attendeeListQueryOptions(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<AttendeeDoc> = {}) {
   return infiniteQueryOptions({
     queryKey: ['sessions', sessionId, 'attendees', firestoreQueryOptions],
     queryFn: async ({ pageParam, client }) => {
@@ -32,5 +32,5 @@ export function getUseAttendeeListOptions(sessionId: string, firestoreQueryOptio
 }
 
 export default function useAttendeeList(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<AttendeeDoc> = {}) {
-  return useInfiniteQuery(getUseAttendeeListOptions(sessionId, firestoreQueryOptions));
+  return useInfiniteQuery(attendeeListQueryOptions(sessionId, firestoreQueryOptions));
 }
