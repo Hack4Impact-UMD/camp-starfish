@@ -171,7 +171,12 @@ function SectionPageContent(props: SectionPageContentProps) {
           </Button>
           <Button
             color="green"
-            disabled={hasUnsavedChanges}
+            // Don't stamp publishedAt on a schedule that's about to be replaced or isn't fully saved yet
+            disabled={
+              hasUnsavedChanges ||
+              generateSectionScheduleMutation.isPending ||
+              saveSectionScheduleMutation.isPending
+            }
             onClick={() => {
               publishMutation.mutate({
                 sessionId: session.id,
