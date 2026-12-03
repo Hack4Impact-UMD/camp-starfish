@@ -35,8 +35,8 @@ interface ActivityGridProps {
   sectionId: string;
   /** Unsaved schedule to show instead of the one saved in Firestore. */
   draftSchedule?: SectionSchedule | null;
-  /** Called with the edited schedule when an assignee is dragged to a new position. */
-  onScheduleChange: (schedule: SectionSchedule) => void;
+  /** Called when an assignee is dragged to a new position, with the edited schedule and the schedule it was edited from. */
+  onScheduleChange: (schedule: SectionSchedule, previousSchedule: SectionSchedule) => void;
 }
 
 export default function ActivityGrid(props: ActivityGridProps) {
@@ -82,7 +82,7 @@ interface ActivityGridContentProps {
   schedule: SectionSchedule;
   section: SchedulingSection;
   attendees: Attendee[];
-  onScheduleChange: (schedule: SectionSchedule) => void;
+  onScheduleChange: (schedule: SectionSchedule, previousSchedule: SectionSchedule) => void;
   hasUnsavedChanges: boolean;
 }
 
@@ -119,14 +119,14 @@ export function ActivityGridContent(props: ActivityGridContentProps) {
       openConfirmationModal({
         title: "Move camper to a different age group?",
         message: `${camperName} (${camperAgeGroups[item.assigneeId]}) is being moved into ${getActivityName(toActivity)}, which is a ${toActivity.ageGroup} activity. Are you sure?`,
-        onConfirm: () => onScheduleChange(updatedSchedule),
+        onConfirm: () => onScheduleChange(updatedSchedule, schedule),
         // Not destructive (it's an unsaved, reversible edit), so don't use the default red
         confirmColor: "green",
       });
       return;
     }
 
-    onScheduleChange(updatedSchedule);
+    onScheduleChange(updatedSchedule, schedule);
   };
 
   return (

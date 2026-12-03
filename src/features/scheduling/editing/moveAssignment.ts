@@ -74,9 +74,50 @@ export function canAssignToActivity(
   return camperAgeGroup === undefined || camperAgeGroup === activity.ageGroup;
 }
 
-function getAssignmentList(activity: ActivityWithAssignments | undefined, field: AssignmentField): number[] | undefined {
+export function getAssignmentList(activity: ActivityWithAssignments | undefined, field: AssignmentField): number[] | undefined {
   const list = (activity as Partial<Record<AssignmentField, number[]>> | undefined)?.[field];
   return Array.isArray(list) ? list : undefined;
+}
+
+/** Looks up one assignment list in a schedule. Undefined if the block, activity or list doesn't exist. */
+export function getScheduleAssignmentList(schedule: SectionSchedule, { blockId, activityId, field }: AssignmentListLocation): number[] | undefined {
+  return getAssignmentList(schedule.blocks[blockId]?.activities[activityId], field);
+}
+
+/** Returns a copy of the schedule with one assignment list replaced. The block and activity must exist. */
+export function setScheduleAssignmentList(schedule: SectionSchedule, { blockId, activityId, field }: AssignmentListLocation, list: number[]): SectionSchedule {
+  const block = schedule.blocks[blockId];
+  return {
+    ...schedule,
+    blocks: {
+      ...schedule.blocks,
+      [blockId]: {
+        ...block,
+        activities: { ...block.activities, [activityId]: { ...block.activities[activityId], [field]: list } },
+      },
+    },
+  } as SectionSchedule;
+}
+
+export function isSameAssignmentList(a: number[] | undefined, b: number[] | undefined): boolean {
+  return !!a && !!b && a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+/** The assignment lists that differ between the base schedule and the edited one. */
+export function getChangedAssignmentLists(base: SectionSchedule, edited: SectionSchedule): AssignmentListLocation[] {
+  const changed: AssignmentListLocation[] = [];
+  for (const [blockId, block] of Object.entries(edited.blocks) as [UUIDV4, SectionSchedule["blocks"][UUIDV4]][]) {
+    for (const [activityId, activity] of Object.entries(block.activities) as [UUIDV4, ActivityWithAssignments][]) {
+      for (const field of ASSIGNMENT_FIELDS) {
+        const location = { blockId, activityId, field };
+        const editedList = getAssignmentList(activity, field);
+        if (editedList && !isSameAssignmentList(editedList, getScheduleAssignmentList(base, location))) {
+          changed.push(location);
+        }
+      }
+    }
+  }
+  return changed;
 }
 
 /**

@@ -12,7 +12,7 @@ import DownloadDaySchedulePDFButton from "@/features/scheduling/exporting/Downlo
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
 import ActivityGrid from "@/components/ActivityGrid";
 import useGenerateSectionSchedule from "@/features/scheduling/generation/hooks/useGenerateSectionSchedule.";
-import useSaveSectionSchedule from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
+import useSaveSectionSchedule, { ScheduleConflictError } from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
 import openConfirmationModal from "./modals/ConfirmationModal";
 import useNotifications from "@/features/notifications/useNotifications";
 import useUnsavedChangesWarning from "@/hooks/useUnsavedChangesWarning";
@@ -61,25 +61,37 @@ function SectionPageContent(props: SectionPageContentProps) {
   const publishMutation = usePublishSectionSchedule();
   const notifications = useNotifications();
 
-  // Unsaved manual edits to the schedule (from drag & drop). null = showing the saved schedule.
-  const [draftSchedule, setDraftSchedule] = useState<SectionSchedule | null>(null);
-  const hasUnsavedChanges = draftSchedule !== null;
+  // Unsaved manual edits to the schedule (from drag & drop), plus the saved schedule they were made on top of,
+  // so saving only writes what changed and can detect edits made elsewhere. null = showing the saved schedule.
+  const [draft, setDraft] = useState<{ schedule: SectionSchedule; base: SectionSchedule } | null>(null);
+  const hasUnsavedChanges = draft !== null;
+
+  const handleScheduleChange = (schedule: SectionSchedule, previousSchedule: SectionSchedule) =>
+    setDraft((current) => ({ schedule, base: current?.base ?? previousSchedule }));
 
   useUnsavedChangesWarning(hasUnsavedChanges);
 
-  const saveSchedule = (schedule: SectionSchedule, successMessage: string) => {
+  /** Saves a schedule. With a base, only the edits made on top of it are saved; without one, the whole schedule is overwritten. */
+  const saveSchedule = (schedule: SectionSchedule, base: SectionSchedule | undefined, successMessage: string) => {
     // Show the schedule being saved right away, so edits made during the save build on it
-    setDraftSchedule(schedule);
+    setDraft({ schedule, base: base ?? schedule });
     saveSectionScheduleMutation.mutate(
-      { sectionSchedule: schedule },
+      { sectionSchedule: schedule, baseSchedule: base },
       {
         onSuccess: (_data, { sectionSchedule }) => {
-          // Only clear the draft if no edits were made while saving; otherwise keep the newer edits unsaved
-          setDraftSchedule((current) => (current === sectionSchedule ? null : current));
+          // Only clear the draft if no edits were made while saving; otherwise keep the newer edits unsaved,
+          // now on top of what was just saved
+          setDraft((current) =>
+            !current || current.schedule === sectionSchedule ? null : { ...current, base: sectionSchedule },
+          );
           notifications.success(successMessage);
         },
-        onError: () =>
-          notifications.error("Failed to save the schedule. Your changes are still here; please try again."),
+        onError: (error) =>
+          notifications.error(
+            error instanceof ScheduleConflictError
+              ? "Someone else changed this schedule since you started editing, so your changes weren't saved. Discard them to load the latest schedule, then redo them."
+              : "Failed to save the schedule. Your changes are still here; please try again.",
+          ),
       },
     );
   };
@@ -95,6 +107,7 @@ function SectionPageContent(props: SectionPageContentProps) {
         onSuccess: (data) =>
           saveSchedule(
             { ...data, sessionId: session.id, sectionId: section.id },
+            undefined,
             "Schedule generated and saved.",
           ),
         onError: () => notifications.error("Failed to generate the schedule. Please try again."),
@@ -142,7 +155,7 @@ function SectionPageContent(props: SectionPageContentProps) {
           </Button>
           <Button
             color="green"
-            onClick={() => draftSchedule && saveSchedule(draftSchedule, "Schedule saved.")}
+            onClick={() => draft && saveSchedule(draft.schedule, draft.base, "Schedule saved.")}
             loading={saveSectionScheduleMutation.isPending}
             disabled={!hasUnsavedChanges}
           >
@@ -151,7 +164,7 @@ function SectionPageContent(props: SectionPageContentProps) {
           <Button
             color="neutral"
             variant="outline"
-            onClick={() => setDraftSchedule(null)}
+            onClick={() => setDraft(null)}
             disabled={!hasUnsavedChanges || saveSectionScheduleMutation.isPending}
           >
             DISCARD
@@ -178,8 +191,8 @@ function SectionPageContent(props: SectionPageContentProps) {
       <ActivityGrid
         sessionId={session.id}
         sectionId={section.id}
-        draftSchedule={draftSchedule}
-        onScheduleChange={setDraftSchedule}
+        draftSchedule={draft?.schedule}
+        onScheduleChange={handleScheduleChange}
       />
     </div>
   );
