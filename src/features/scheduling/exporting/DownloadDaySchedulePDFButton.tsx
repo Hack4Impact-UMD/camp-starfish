@@ -4,7 +4,7 @@ import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import useSection from "@/hooks/sections/useSection";
 import useFreeplay from "@/hooks/freeplays/useFreeplay";
 import { cloneElement, useMemo } from "react";
-import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
+import useSectionSchedule, { ScheduleVersion } from "@/hooks/schedules/useSectionSchedule";
 import { Attendee, Freeplay, Section } from "@/types/sessions/sessionTypes";
 import {
   ProgramArea,
@@ -25,16 +25,18 @@ interface DownloadDaySchedulePDFButtonProps {
   date: Moment;
   /** Disables the export, e.g. while there are unsaved edits, since the PDF is built from the saved schedule. */
   disabled?: boolean;
+  /** Which saved schedule to export: STAFF can only read the published one. */
+  scheduleVersion?: ScheduleVersion;
 }
 
 export default function DownloadDaySchedulePDFButton(
   props: DownloadDaySchedulePDFButtonProps,
 ) {
-  const { sessionId, sectionId, date, disabled = false } = props;
+  const { sessionId, sectionId, date, disabled = false, scheduleVersion = "draft" } = props;
 
   const attendeesQuery = useAttendeeList(sessionId);
   const sectionQuery = useSection(sessionId, sectionId);
-  const scheduleQuery = useSectionSchedule(sessionId, sectionId);
+  const scheduleQuery = useSectionSchedule(sessionId, sectionId, true, scheduleVersion);
   const freeplayQuery = useFreeplay(sessionId, date);
 
   const programAreaIds = useMemo(() => {
@@ -66,6 +68,9 @@ export default function DownloadDaySchedulePDFButton(
       onClick: () =>
         notifications.error("Failed to generate PDF. Please try again later."),
     });
+  } else if (scheduleQuery.data === null) {
+    // No published copy to export (section published before published copies existed)
+    return cloneElement(baseExportButton, { disabled: true });
   } else if (
     attendeesQuery.status === "pending" ||
     freeplayQuery.status === "pending" ||

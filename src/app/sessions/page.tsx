@@ -5,14 +5,14 @@ import RequireAuth from "@/auth/RequireAuth";
 import { useAuth } from "@/auth/useAuth";
 
 export default function Page() {
-  const { token } = useAuth();
+  const { role } = useAuth();
 
   return (
     <RequireAuth
       authCases={[
         {
           authFn: () =>
-            !!token?.claims.role,
+            !!role,
           component: <SessionsPage />,
         },
       ]}

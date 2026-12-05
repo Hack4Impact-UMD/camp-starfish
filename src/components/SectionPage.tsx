@@ -1,10 +1,11 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Text, Title } from "@mantine/core";
+import { ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Alert, Badge, Button, Checkbox, Text, Title } from "@mantine/core";
+import { useAuth } from "@/auth/useAuth";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { Session, SchedulingSection } from "@/types/sessions/sessionTypes";
 import LoadingPage from "@/app/loading";
-import { usePublishSectionSchedule } from "@/features/scheduling/publishing/publishSectionSchedule";
+import { ScheduleChangedSincePublishError, usePublishSectionSchedule } from "@/features/scheduling/publishing/publishSectionSchedule";
 import moment from "moment";
 import useSession from "@/hooks/sessions/useSession";
 import useSection from "@/hooks/sections/useSection";
@@ -34,6 +35,12 @@ export default function SectionPage(props: SectionPageProps) {
 
   const sessionQuery = useSession(sessionId);
   const sectionQuery = useSection(sessionId, sectionId);
+  // Only ADMINs can edit schedules (enforced by firestore.rules); everyone else gets a view-only page
+  const { role } = useAuth();
+  const canEdit = role === "ADMIN";
+  const isPublished = !!sectionQuery.data && !isCommonSection(sectionQuery.data) && !!sectionQuery.data.publishedAt;
+  // Non-admins only see the published copy, which is missing for sections published before published copies existed
+  const publishedScheduleQuery = useSectionSchedule(sessionId, sectionId, !canEdit && isPublished, "published");
 
   // Only show loading/error when there's no data yet. A failed background refetch keeps the cached data,
   // and unmounting SectionPageContent then would throw away the user's unsaved edits.
@@ -46,21 +53,82 @@ export default function SectionPage(props: SectionPageProps) {
 
   if (isCommonSection(sectionQuery.data)) return <p>Common Section provided</p>;
 
+  // Security rules hide unpublished schedules from non-admins, so explain that instead of showing a load error
+  if (!canEdit && !sectionQuery.data.publishedAt) {
+    return (
+      <PageContainer>
+        <SectionPageHeader session={sessionQuery.data} section={sectionQuery.data} readOnly />
+        <Alert color="blue" title="Schedule not published yet">
+          This schedule will appear here once an admin publishes it.
+        </Alert>
+      </PageContainer>
+    );
+  }
+
+  if (!canEdit) {
+    // Load errors are left to the grid and export button, which share this query
+    if (publishedScheduleQuery.isPending) return <LoadingPage />;
+    if (publishedScheduleQuery.data === null) {
+      return (
+        <PageContainer>
+          <SectionPageHeader session={sessionQuery.data} section={sectionQuery.data} readOnly />
+          <Alert color="blue" title="Schedule not available">
+            This schedule needs to be published again before it can be shown here. Ask an admin to publish it again.
+          </Alert>
+        </PageContainer>
+      );
+    }
+  }
+
   return (
     <SectionPageContent
       session={sessionQuery.data}
       section={sectionQuery.data}
+      canEdit={canEdit}
     />
+  );
+}
+
+interface SectionPageHeaderProps {
+  session: Session;
+  section: SchedulingSection;
+  readOnly: boolean;
+  /** Actions shown on the right, e.g. the editing and export buttons. */
+  children?: ReactNode;
+}
+
+function SectionPageHeader(props: SectionPageHeaderProps) {
+  const { session, section, readOnly, children } = props;
+  return (
+    <div className="flex flex-col gap-md md:flex-row md:items-center md:justify-between">
+      <div>
+        <div className="flex items-center gap-2 mb-2">
+          <Title order={1} className="text-2xl font-bold">
+            {session.name}
+          </Title>
+          {readOnly && <Badge color="neutral" variant="light">View only</Badge>}
+        </div>
+        <Text className="text-sm text-primary-5 mb-4 italic">
+          {`Last published: ${
+            section.publishedAt
+              ? moment(section.publishedAt).format("MM/DD/YYYY hh:mm:ss A")
+              : "N/A"
+          }`}
+        </Text>
+      </div>
+      {children}
+    </div>
   );
 }
 
 interface SectionPageContentProps {
   session: Session;
   section: SchedulingSection;
+  canEdit: boolean;
 }
 
 function SectionPageContent(props: SectionPageContentProps) {
-  const { session, section } = props;
+  const { session, section, canEdit } = props;
 
   const generateSectionScheduleMutation = useGenerateSectionSchedule();
   const saveSectionScheduleMutation = useSaveSectionSchedule();
@@ -71,14 +139,16 @@ function SectionPageContent(props: SectionPageContentProps) {
   const [draft, setDraft] = useState<{ schedule: SectionSchedule; base: SectionSchedule; generated: boolean } | null>(null);
   const [overrideSchedule, setOverrideSchedule] = useState<SectionSchedule | null>(null);
   const hasUnsavedChanges = draft !== null;
-  const scheduleQuery = useSectionSchedule(session.id, section.id);
+  // The draft is only used for editing and validation; non-admins can't read it and see the published copy in the grid instead
+  const scheduleQuery = useSectionSchedule(session.id, section.id, canEdit);
   const attendeesQuery = useAttendeeList(session.id);
-  const bunksQuery = useBunkList(session.id);
-  const daysOffQuery = useDaysOffSchedule(session.id);
+  // Bunks, days off and the first bundle are only used to validate edits, which only ADMINs make
+  const bunksQuery = useBunkList(session.id, {}, canEdit);
+  const daysOffQuery = useDaysOffSchedule(session.id, canEdit);
   const firstBundleQuery = useSectionList(session.id, {
     where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
     orderBy: [{ fieldPath: "startDate", direction: "asc" }], limit: 1,
-  }, section.type === "BUNDLE");
+  }, canEdit && section.type === "BUNDLE");
   const schedule = draft?.schedule ?? scheduleQuery.data;
   const attendees = attendeesQuery.data;
   const bunks = bunksQuery.data;
@@ -115,7 +185,12 @@ function SectionPageContent(props: SectionPageContentProps) {
     saveSectionScheduleMutation.mutate(
       { sectionSchedule: currentDraft.schedule, ...(currentDraft.generated ? { overwriteBaseline: baseline } : { baseSchedule: baseline }) },
       {
-        onSuccess: () => { setDraft(null); setOverrideSchedule(null); notifications.success("Schedule saved."); },
+        onSuccess: () => {
+          setDraft(null);
+          setOverrideSchedule(null);
+          // STAFF keep seeing the published copy, so remind ADMINs that saved changes aren't live yet
+          notifications.success(section.publishedAt ? "Schedule saved. Publish again to show these changes to staff." : "Schedule saved.");
+        },
         onError: (error) => {
           if (error instanceof ScheduleChangedError) {
             openConfirmationModal({
@@ -148,105 +223,113 @@ function SectionPageContent(props: SectionPageContentProps) {
 
   return (
     <PageContainer>
-      <div className="flex flex-col gap-md md:flex-row md:items-center md:justify-between">
-        <div>
-          <Title order={1} className="text-2xl mb-2 font-bold">
-            {session.name}
-          </Title>
-          <Text className="text-sm text-primary-5 mb-4 italic">
-            {`Last published: ${
-              section && section.publishedAt
-                ? moment(section.publishedAt).format("MM/DD/YYYY hh:mm:ss A")
-                : "N/A"
-            }`}
-          </Text>
-        </div>
+      <SectionPageHeader session={session} section={section} readOnly={!canEdit}>
         <div className="flex items-center gap-2">
-          {saveSectionScheduleMutation.isPending ? (
-            <Text className="text-sm italic">Saving...</Text>
-          ) : (
-            hasUnsavedChanges && (
-              <Text className="text-sm italic text-warning">Unsaved changes</Text>
-            )
-          )}
-          <Button
-            color="green"
-            onClick={() =>
-              openConfirmationModal({
-                title: "Generate a new schedule?",
-                message:
-                  "This will replace any unsaved edits with a new draft for review.",
-                onConfirm: generateSchedule,
-              })
-            }
-            loading={generateSectionScheduleMutation.isPending}
-            disabled={saveSectionScheduleMutation.isPending}
-          >
-            GENERATE
-          </Button>
-          <Button
-            color="green"
-            onClick={() => draft && saveSchedule(draft)}
-            loading={saveSectionScheduleMutation.isPending}
-            disabled={!hasUnsavedChanges || validationPending || ((!validation || !validation.isValid) && !override) || generateSectionScheduleMutation.isPending}
-          >
-            SAVE
-          </Button>
-          <Button
-            color="neutral"
-            variant="outline"
-            onClick={() => { saveSectionScheduleMutation.reset(); setOverrideSchedule(null); setDraft(null); }}
-            disabled={!hasUnsavedChanges || saveSectionScheduleMutation.isPending || generateSectionScheduleMutation.isPending}
-          >
-            DISCARD
-          </Button>
-          <Button
-            color="green"
-            // Don't stamp publishedAt on a schedule that's about to be replaced or isn't fully saved yet
-            disabled={
-              hasUnsavedChanges ||
-              generateSectionScheduleMutation.isPending ||
-              saveSectionScheduleMutation.isPending
-            }
-            loading={publishMutation.isPending}
-            onClick={() => {
-              publishMutation.mutate(
-                {
-                  sessionId: session.id,
-                  sectionId: section.id,
-                },
-                {
-                  onSuccess: () => notifications.success("Schedule published."),
-                  onError: () => notifications.error("Failed to publish the schedule. Please try again."),
-                },
-              );
-            }}
-          >
-            PUBLISH
-          </Button>
+          {canEdit && <>
+            {saveSectionScheduleMutation.isPending ? (
+              <Text className="text-sm italic">Saving...</Text>
+            ) : (
+              hasUnsavedChanges && (
+                <Text className="text-sm italic text-warning">Unsaved changes</Text>
+              )
+            )}
+            <Button
+              color="green"
+              onClick={() =>
+                openConfirmationModal({
+                  title: "Generate a new schedule?",
+                  message:
+                    "This will replace any unsaved edits with a new draft for review.",
+                  onConfirm: generateSchedule,
+                })
+              }
+              loading={generateSectionScheduleMutation.isPending}
+              disabled={saveSectionScheduleMutation.isPending}
+            >
+              GENERATE
+            </Button>
+            <Button
+              color="green"
+              onClick={() => draft && saveSchedule(draft)}
+              loading={saveSectionScheduleMutation.isPending}
+              disabled={!hasUnsavedChanges || validationPending || ((!validation || !validation.isValid) && !override) || generateSectionScheduleMutation.isPending}
+            >
+              SAVE
+            </Button>
+            <Button
+              color="neutral"
+              variant="outline"
+              onClick={() => { saveSectionScheduleMutation.reset(); setOverrideSchedule(null); setDraft(null); }}
+              disabled={!hasUnsavedChanges || saveSectionScheduleMutation.isPending || generateSectionScheduleMutation.isPending}
+            >
+              DISCARD
+            </Button>
+            <Button
+              color="green"
+              // Don't stamp publishedAt on a schedule that's about to be replaced, isn't fully saved yet, or couldn't be loaded
+              disabled={
+                !scheduleQuery.data ||
+                // A refetch after a block/activity edit may not have landed yet, so the loaded schedule could be stale
+                scheduleQuery.isFetching ||
+                hasUnsavedChanges ||
+                generateSectionScheduleMutation.isPending ||
+                saveSectionScheduleMutation.isPending
+              }
+              loading={publishMutation.isPending}
+              onClick={() => {
+                if (!scheduleQuery.data) return;
+                publishMutation.mutate(
+                  {
+                    sessionId: session.id,
+                    sectionId: section.id,
+                    // Only publish the schedule shown here, not one saved elsewhere since it was loaded
+                    expectedSchedule: scheduleQuery.data,
+                  },
+                  {
+                    onSuccess: () => notifications.success("Schedule published."),
+                    onError: (error) => {
+                      if (error instanceof ScheduleChangedSincePublishError) {
+                        // There are no unsaved changes while publishing, so reloading the saved schedule loses nothing
+                        void scheduleQuery.refetch();
+                        notifications.error("The saved schedule changed since it was loaded, so it wasn't published. Review the latest schedule, then publish again.");
+                      } else {
+                        notifications.error("Failed to publish the schedule. Please try again.");
+                      }
+                    },
+                  },
+                );
+              }}
+            >
+              PUBLISH
+            </Button>
+          </>}
+          {/* Export only reads a saved schedule, so everyone who can view it can export it: ADMINs the draft, others the published copy */}
           <DownloadDaySchedulePDFButton
             sectionId={section.id}
             sessionId={session.id}
             date={section.startDate}
             disabled={hasUnsavedChanges}
+            scheduleVersion={canEdit ? "draft" : "published"}
           />
         </div>
-      </div>
+      </SectionPageHeader>
       <ActivityGrid
         sessionId={session.id}
         sectionId={section.id}
         draftSchedule={draft?.schedule}
         onScheduleChange={handleScheduleChange}
         editingDisabled={saveSectionScheduleMutation.isPending || generateSectionScheduleMutation.isPending}
+        readOnly={!canEdit}
       />
-      {validation ? (
+      {/* Requirements are only actionable for whoever edits the schedule */}
+      {canEdit && (validation ? (
         <Alert color={validation.isValid ? "yellow" : "red"} title="Schedule requirements">
           {validation.issues.length === 0 ? <Text>All requirements are met.</Text> : (
             <ul className="list-disc pl-5">{validation.issues.map((issue, index) => <li key={index}><strong>{issue.severity === "error" ? "Error" : "Warning"}:</strong> {issue.message}</li>)}</ul>
           )}
         </Alert>
-      ) : <Alert color="yellow" title="Schedule requirements">{validationPending ? "Checking requirements…" : "Requirements could not be checked. Try again before saving."}</Alert>}
-      {draft && !validationPending && (!validation || !validation.isValid) && (
+      ) : <Alert color="yellow" title="Schedule requirements">{validationPending ? "Checking requirements…" : "Requirements could not be checked. Try again before saving."}</Alert>)}
+      {canEdit && draft && !validationPending && (!validation || !validation.isValid) && (
         <Checkbox label={!validation ? "Save without checking requirements" : "Override requirements and allow saving"} checked={override} onChange={(event) => setOverrideSchedule(event.currentTarget.checked ? draft.schedule : null)} />
       )}
     </PageContainer>

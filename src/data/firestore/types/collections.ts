@@ -20,5 +20,7 @@ export const enum SessionsSubcollection {
 
 export const enum SectionsSubcollection {
   SCHEDULE = "schedule",
+  /** Copy of the schedule taken at publish time. STAFF read this one, so edits saved after publishing stay hidden until republished. */
+  PUBLISHED_SCHEDULE = "publishedSchedule",
   ACTIVITY_PREFERENCES = "activityPreferences"
 }

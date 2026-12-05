@@ -8,6 +8,7 @@ import {
   Menu,
   ActionIcon,
   Tooltip,
+  Alert,
 } from "@mantine/core";
 import moment from "moment";
 import SessionCard from "@/components/SessionCard";
@@ -18,14 +19,26 @@ import CardGallery from "./CardGallery";
 import LoadingAnimation from "./LoadingAnimation";
 import { useInViewport } from "@mantine/hooks";
 import PageContainer from "@/components/PageContainer";
+import { useAuth } from "@/auth/useAuth";
 
 export default function SessionsPage() {
   const [editMode, setEditMode] = useState(false);
 
+  const { token, role } = useAuth();
+  const isStaff = role === "STAFF";
+  const isAdmin = role === "ADMIN";
+  const campminderId = token?.claims.campminderId;
+  // STAFF see the sessions they attend, found by their person ID, so there's nothing to load without one
+  const isUnlinkedStaff = isStaff && campminderId == null;
+
   const sessionsQuery = useSessionList({
+    // security rules only let STAFF read sessions they attend, so their query must be limited to those
+    where: isStaff
+      ? [{ fieldPath: "attendeeIds.staff", operation: "array-contains", value: campminderId }]
+      : [],
     orderBy: [{ fieldPath: "startDate", direction: "desc" }],
     limit: 10,
-  });
+  }, !isUnlinkedStaff);
   const sessions = sessionsQuery.data ?? [];
 
   const { ref, inViewport } = useInViewport();
@@ -40,31 +53,39 @@ export default function SessionsPage() {
     <PageContainer>
       <Group className="justify-between items-center">
         <Title order={1}>Sessions</Title>
-        <Group gap="sm">
-          <Tooltip label="Toggle Edit Mode">
-            <ActionIcon onClick={() => setEditMode((prev) => !prev)}>
-              {editMode ? <MdCheck size={30} /> : <MdEdit size={30} />}
-            </ActionIcon>
-          </Tooltip>
+        {/* Only ADMINs can create, edit or delete sessions (enforced by firestore.rules) */}
+        {isAdmin && (
+          <Group gap="sm">
+            <Tooltip label="Toggle Edit Mode">
+              <ActionIcon onClick={() => setEditMode((prev) => !prev)}>
+                {editMode ? <MdCheck size={30} /> : <MdEdit size={30} />}
+              </ActionIcon>
+            </Tooltip>
 
-          <Menu>
-            <Menu.Target>
-              <Button color="green" rightSection={<MdAdd size={30} />}>
-                Create Session
-              </Button>
-            </Menu.Target>
+            <Menu>
+              <Menu.Target>
+                <Button color="green" rightSection={<MdAdd size={30} />}>
+                  Create Session
+                </Button>
+              </Menu.Target>
 
-            <Menu.Dropdown>
-              <Menu.Item onClick={openCreateSessionModal}>
-                Standard Session
-              </Menu.Item>
-              <Menu.Item onClick={openCreateSessionModal}>
-                Customized Session
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
+              <Menu.Dropdown>
+                <Menu.Item onClick={openCreateSessionModal}>
+                  Standard Session
+                </Menu.Item>
+                <Menu.Item onClick={openCreateSessionModal}>
+                  Customized Session
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
+        )}
       </Group>
+      {isUnlinkedStaff && (
+        <Alert color="blue" title="Account not linked">
+          Your account isn&apos;t linked to a staff record, so no sessions can be shown. Ask an admin to check your account.
+        </Alert>
+      )}
       {sessions.length > 0 && (
         <>
           <CardGallery
@@ -73,7 +94,7 @@ export default function SessionsPage() {
               <SessionCard
                 key={session.id}
                 sessionId={session.id}
-                editMode={editMode}
+                editMode={editMode && isAdmin}
               />
             )}
             groups={{

@@ -1,6 +1,6 @@
 import { getDaysOffScheduleDoc } from "@/data/firestore/daysOffSchedules";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 
 export function getUseDaysOffScheduleOptions(sessionId: string) {
   return queryOptions({
@@ -16,6 +16,10 @@ export function getUseDaysOffScheduleOptions(sessionId: string) {
   });
 }
 
-export default function useDaysOffSchedule(sessionId: string) {
-  return useQuery(getUseDaysOffScheduleOptions(sessionId));
+export default function useDaysOffSchedule(sessionId: string, enabled: boolean = true) {
+  const defaultOptions = getUseDaysOffScheduleOptions(sessionId);
+  return useQuery({
+    ...defaultOptions,
+    queryFn: enabled ? defaultOptions.queryFn : skipToken
+  });
 }

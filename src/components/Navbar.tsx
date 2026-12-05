@@ -1,11 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import darkBgLogo from "../assets/logos/darkBgLogo.png";
-import { MdAccountCircle } from "react-icons/md";
+import { MdLogout } from "react-icons/md";
 import { useAuth } from "@/auth/useAuth";
+import { signOut } from "@/auth/authN";
 import { Role } from "@/types/people/personTypes";
-import { ActionIcon, Anchor, Image, Text } from "@mantine/core";
+import { Anchor, Button, Image, Text } from "@mantine/core";
+import { useRouter } from "next/navigation";
+import useNotifications from "@/features/notifications/useNotifications";
 
 const navbarLinks: { name: string; href: string; roles: Role[] }[] = [
   { name: "Sessions", href: "/sessions", roles: ["STAFF", "ADMIN"] },
@@ -19,9 +22,25 @@ const navbarLinks: { name: string; href: string; roles: Role[] }[] = [
 const Navbar: React.FC = () => {
   const auth = useAuth();
   const role = auth.role;
+  const router = useRouter();
+  const notifications = useNotifications();
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      // AuthProvider clears cached data when the user changes
+      await signOut();
+      router.push("/");
+    } catch {
+      notifications.error("Failed to sign out. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
-    <nav className="w-full h-full bg-blue-8 px-32 flex items-center justify-between gap-20">
+    <nav className="w-full h-full bg-blue-8 pl-32 pr-6 flex items-center justify-between gap-20">
       {/* Logo on the left */}
       <div className="flex-none">
         <Anchor href="/" className="min-h-[50px]">
@@ -50,13 +69,17 @@ const Navbar: React.FC = () => {
         </div>
       )}
 
-      {/* Profile Icon on the right */}
-      {false && auth.token ? (
-        <ActionIcon variant="transparent">
-          <Anchor href="/profile">
-            <MdAccountCircle size={50} color="gray" />
-          </Anchor>
-        </ActionIcon>
+      {/* Sign out on the right */}
+      {auth.token ? (
+        <Button
+          variant="outline"
+          color="white"
+          leftSection={<MdLogout />}
+          onClick={handleSignOut}
+          loading={signingOut}
+        >
+          SIGN OUT
+        </Button>
       ) : <div></div>}
     </nav>
   );

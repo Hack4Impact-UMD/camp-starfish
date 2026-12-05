@@ -13,6 +13,7 @@ import LoadingAnimation from "@/components/LoadingAnimation";
 import { useRouter } from "next/navigation";
 import useSession from "@/hooks/sessions/useSession";
 import ErrorPage from "@/app/error";
+import { useAuth } from "@/auth/useAuth";
 
 interface SessionCalendarProps {
   sessionId: string;
@@ -72,6 +73,9 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
   }, [firstSelectedDate, secondSelectedDate]);
 
   const router = useRouter();
+  // Only ADMINs can create sections (enforced by firestore.rules), so everyone else can't select days
+  const { role } = useAuth();
+  const canEdit = role === "ADMIN";
 
   const events: ScheduleSingleEventData[] = sections.map(section => ({
     id: section.id,
@@ -168,7 +172,8 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
             className: classNames(
               "rounded-none border border-solid border-neutral",
               {
-                "bg-neutral-2 cursor-pointer": isInSession && !isInSelection,
+                "bg-neutral-2": isInSession && !isInSelection,
+                "cursor-pointer": canEdit && isInSession,
                 "bg-neutral-3 cursor-default text-transparent pointer-events-none":
                   !isInSession,
                 "bg-aqua-1 cursor-pointer": isInSelection,
@@ -177,26 +182,26 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
                   moment(date).isSame(selectedMonth, "month") && isInSession,
               },
             ),
-            onMouseDown: () => handlePointerDown(moment(date)),
-            onPointerEnter: () => handlePointerEnter(moment(date)),
+            onMouseDown: canEdit ? () => handlePointerDown(moment(date)) : undefined,
+            onPointerEnter: canEdit ? () => handlePointerEnter(moment(date)) : undefined,
           };
         }}
         consistentWeeks={false}
         withHeader={false}
         highlightToday={false}
         firstDayOfWeek={0}
-        withDragSlotSelect
-        onDayClick={(date) =>
+        withDragSlotSelect={canEdit}
+        onDayClick={canEdit ? (date) =>
           openCreateSectionModal(
             moment(date).startOf("day"),
             moment(date).endOf("day"),
-          )
+          ) : undefined
         }
-        onSlotDragEnd={(rangeStart, rangeEnd) =>
+        onSlotDragEnd={canEdit ? (rangeStart, rangeEnd) =>
           openCreateSectionModal(
             moment(rangeStart).startOf("day"),
             moment(rangeEnd).endOf("day"),
-          )
+          ) : undefined
         }
         onEventClick={(event) => {
           if ((event.payload as Section).type !== "COMMON") {

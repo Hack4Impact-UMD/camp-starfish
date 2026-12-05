@@ -39,6 +39,11 @@ function normalize(value: unknown): unknown {
   return value;
 }
 
+/** Whether two schedules have the same contents, regardless of key order and of how times are represented. */
+export function isSameSectionSchedule(a: SectionSchedule, b: SectionSchedule): boolean {
+  return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+}
+
 /** Thrown when the schedule was changed elsewhere in a way that conflicts with the edits being saved. */
 export class ScheduleConflictError extends Error {
   constructor() {
@@ -63,7 +68,7 @@ async function overwriteSectionSchedule(sectionSchedule: SectionSchedule, baseli
   if (baseline) {
     await runTransaction(db, async (transaction) => {
       const current = await getSectionScheduleDoc(sessionId, sectionId, transaction);
-      if (JSON.stringify(normalize(current)) !== JSON.stringify(normalize(baseline))) throw new ScheduleChangedError(current);
+      if (!isSameSectionSchedule(current, baseline)) throw new ScheduleChangedError(current);
       await setSectionScheduleDoc(sessionId, sectionId, docToSave, transaction);
     });
   } else {

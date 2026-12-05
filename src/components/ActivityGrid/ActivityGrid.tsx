@@ -1,7 +1,7 @@
 "use client";
 
-import { ActionIcon, Box, SimpleGrid, Tooltip } from "@mantine/core";
-import { sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
+import { ActionIcon, Alert, Box, SimpleGrid, Tooltip } from "@mantine/core";
+import { ScheduleVersion, sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
 import { sectionQueryOptions } from "@/hooks/sections/useSection";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
@@ -39,6 +39,11 @@ interface ActivityGridProps {
   /** Called when an assignee is dragged to a new position, with the edited schedule and the schedule it was edited from. */
   onScheduleChange: (schedule: SectionSchedule, previousSchedule: SectionSchedule) => void;
   editingDisabled?: boolean;
+  /**
+   * View-only mode for users who can't edit schedules: no drag and drop, no block/activity controls,
+   * and the published schedule is shown instead of the draft.
+   */
+  readOnly?: boolean;
 }
 
 export default function ActivityGrid(props: ActivityGridProps) {
@@ -67,10 +72,11 @@ function ActivityGridContent(props: ActivityGridProps) {
 }
 
 function ActivityGridSchedule(props: ActivityGridProps) {
-  const { sessionId, sectionId, draftSchedule, onScheduleChange, editingDisabled } = props;
+  const { sessionId, sectionId, draftSchedule, onScheduleChange, editingDisabled, readOnly = false } = props;
 
+  const scheduleVersion: ScheduleVersion = readOnly ? "published" : "draft";
   const scheduleQuery = useSuspenseQuery(
-    sectionScheduleQueryOptions(sessionId, sectionId),
+    sectionScheduleQueryOptions(sessionId, sectionId, scheduleVersion),
   );
   const schedule = draftSchedule ?? scheduleQuery.data;
   const hasUnsavedChanges = !!draftSchedule;
@@ -88,7 +94,7 @@ function ActivityGridSchedule(props: ActivityGridProps) {
   );
 
   const handleDragEnd = (result: DropResult) => {
-    if (editingDisabled) return;
+    if (editingDisabled || readOnly || !schedule) return;
     const { source, destination, draggableId } = result;
     if (!destination) return;
     const updatedSchedule = moveAssignment(
@@ -119,9 +125,14 @@ function ActivityGridSchedule(props: ActivityGridProps) {
   };
 
   const scheduleDraft = useMemo(
-    () => ({ draftSchedule: draftSchedule ?? null, isStructureLocked: hasUnsavedChanges }),
-    [draftSchedule, hasUnsavedChanges],
+    () => ({ draftSchedule: draftSchedule ?? null, isStructureLocked: hasUnsavedChanges, isReadOnly: readOnly, scheduleVersion }),
+    [draftSchedule, hasUnsavedChanges, readOnly, scheduleVersion],
   );
+
+  // Only the published copy can be missing (sections published before published copies existed)
+  if (!schedule) {
+    return <Alert color="blue" title="Schedule not available">This schedule needs to be published again before it can be shown here.</Alert>;
+  }
 
   return (
     <ScheduleDraftContext.Provider value={scheduleDraft}>
@@ -139,7 +150,7 @@ function ActivityGridSchedule(props: ActivityGridProps) {
               blockId={blockId}
             />
           ))}
-          <div className="col-start-1 col-end-6">
+          {!readOnly && <div className="col-start-1 col-end-6">
             <Tooltip label={STRUCTURE_LOCKED_MESSAGE} disabled={!hasUnsavedChanges}>
               {/* data-disabled (not disabled) so the tooltip still receives hover events */}
               <ActionIcon
@@ -163,7 +174,7 @@ function ActivityGridSchedule(props: ActivityGridProps) {
                 <MdAdd size={20} />
               </ActionIcon>
             </Tooltip>
-          </div>
+          </div>}
         </SimpleGrid>
       </DragDropContext>
     </ScheduleDraftContext.Provider>
