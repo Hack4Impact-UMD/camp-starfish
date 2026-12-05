@@ -48,30 +48,33 @@ export default function SessionsPage() {
     <PageContainer>
       <Group className="justify-between items-center">
         <Title order={1}>Sessions</Title>
-        <Group gap="sm">
-          <Tooltip label="Toggle Edit Mode">
-            <ActionIcon onClick={() => setEditMode((prev) => !prev)}>
-              {editMode ? <MdCheck size={30} /> : <MdEdit size={30} />}
-            </ActionIcon>
-          </Tooltip>
+        {/* Only ADMINs can create, edit or delete sessions (enforced by firestore.rules) */}
+        {!isStaff && (
+          <Group gap="sm">
+            <Tooltip label="Toggle Edit Mode">
+              <ActionIcon onClick={() => setEditMode((prev) => !prev)}>
+                {editMode ? <MdCheck size={30} /> : <MdEdit size={30} />}
+              </ActionIcon>
+            </Tooltip>
 
-          <Menu>
-            <Menu.Target>
-              <Button color="green" rightSection={<MdAdd size={30} />}>
-                Create Session
-              </Button>
-            </Menu.Target>
+            <Menu>
+              <Menu.Target>
+                <Button color="green" rightSection={<MdAdd size={30} />}>
+                  Create Session
+                </Button>
+              </Menu.Target>
 
-            <Menu.Dropdown>
-              <Menu.Item onClick={openCreateSessionModal}>
-                Standard Session
-              </Menu.Item>
-              <Menu.Item onClick={openCreateSessionModal}>
-                Customized Session
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
+              <Menu.Dropdown>
+                <Menu.Item onClick={openCreateSessionModal}>
+                  Standard Session
+                </Menu.Item>
+                <Menu.Item onClick={openCreateSessionModal}>
+                  Customized Session
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
+        )}
       </Group>
       {sessions.length > 0 && (
         <>
@@ -81,7 +84,7 @@ export default function SessionsPage() {
               <SessionCard
                 key={session.id}
                 sessionId={session.id}
-                editMode={editMode}
+                editMode={editMode && !isStaff}
               />
             )}
             groups={{
