@@ -18,11 +18,19 @@ import CardGallery from "./CardGallery";
 import LoadingAnimation from "./LoadingAnimation";
 import { useInViewport } from "@mantine/hooks";
 import PageContainer from "@/components/PageContainer";
+import { useAuth } from "@/auth/useAuth";
 
 export default function SessionsPage() {
   const [editMode, setEditMode] = useState(false);
 
+  const { token } = useAuth();
+  const isStaff = token?.claims.role === "STAFF";
+
   const sessionsQuery = useSessionList({
+    // security rules only let STAFF read sessions they attend, so their query must be limited to those
+    where: isStaff
+      ? [{ fieldPath: "attendeeIds.staff", operation: "array-contains", value: token?.claims.campminderId }]
+      : [],
     orderBy: [{ fieldPath: "startDate", direction: "desc" }],
     limit: 10,
   });
