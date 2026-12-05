@@ -40,6 +40,7 @@ import { programAreaListQueryOptions } from "@/hooks/programAreas/useProgramArea
 import { useInfiniteQuery } from "@tanstack/react-query";
 import useSetProgramCounselorArea from "@/features/sessions/attendees/hooks/useSetProgramCounselorArea";
 import PageContainer from "@/components/PageContainer";
+import { useAuth } from "@/auth/useAuth";
 
 type LargeDirectoryBlockProps = {
   sessionId: string;
@@ -57,6 +58,9 @@ export default function DirectoryTableView({
   );
 
   const setProgramCounselorAreaMutation = useSetProgramCounselorArea();
+  // Only ADMINs can change attendees (enforced by firestore.rules); everyone else gets a view-only directory
+  const { role } = useAuth();
+  const canEdit = role === "ADMIN";
 
   const [selectedRole, setSelectedRole] = useState<AttendeeRole>("CAMPER");
   const [sortNameOption, setSortNameOption] = useState<string | null>(null);
@@ -216,6 +220,7 @@ export default function DirectoryTableView({
               value={info.getValue() as string | null}
               data={programAreasQuery.data?.map((area) => area.id)}
               placeholder="N/A"
+              readOnly={!canEdit}
               onChange={(val) =>
                 setProgramCounselorAreaMutation.mutate({
                   sessionId,
@@ -307,6 +312,7 @@ export default function DirectoryTableView({
     programAreasQuery.data,
     sessionId,
     setProgramCounselorAreaMutation,
+    canEdit,
   ]);
 
   const table = useReactTable({
@@ -350,14 +356,16 @@ export default function DirectoryTableView({
         <div className="flex flex-row justify-between px-sm">
           <div></div>
           <Title order={3}>DIRECTORY</Title>
-          <ActionIcon
-            color="aqua"
-            onClick={() => openAddAttendeesModal(sessionId)}
-          >
-            <Tooltip label="Add Attendees">
-              <MdPersonAdd size={30} />
-            </Tooltip>
-          </ActionIcon>
+          {canEdit ? (
+            <ActionIcon
+              color="aqua"
+              onClick={() => openAddAttendeesModal(sessionId)}
+            >
+              <Tooltip label="Add Attendees">
+                <MdPersonAdd size={30} />
+              </Tooltip>
+            </ActionIcon>
+          ) : <div></div>}
         </div>
 
         <Container size="90%">
