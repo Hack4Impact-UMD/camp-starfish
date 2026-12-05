@@ -8,6 +8,7 @@ import {
   Menu,
   ActionIcon,
   Tooltip,
+  Alert,
 } from "@mantine/core";
 import moment from "moment";
 import SessionCard from "@/components/SessionCard";
@@ -26,15 +27,18 @@ export default function SessionsPage() {
   const { token, role } = useAuth();
   const isStaff = role === "STAFF";
   const isAdmin = role === "ADMIN";
+  const campminderId = token?.claims.campminderId;
+  // STAFF see the sessions they attend, found by their person ID, so there's nothing to load without one
+  const isUnlinkedStaff = isStaff && campminderId == null;
 
   const sessionsQuery = useSessionList({
     // security rules only let STAFF read sessions they attend, so their query must be limited to those
     where: isStaff
-      ? [{ fieldPath: "attendeeIds.staff", operation: "array-contains", value: token?.claims.campminderId }]
+      ? [{ fieldPath: "attendeeIds.staff", operation: "array-contains", value: campminderId }]
       : [],
     orderBy: [{ fieldPath: "startDate", direction: "desc" }],
     limit: 10,
-  });
+  }, !isUnlinkedStaff);
   const sessions = sessionsQuery.data ?? [];
 
   const { ref, inViewport } = useInViewport();
@@ -77,6 +81,11 @@ export default function SessionsPage() {
           </Group>
         )}
       </Group>
+      {isUnlinkedStaff && (
+        <Alert color="blue" title="Account not linked">
+          Your account isn&apos;t linked to a staff record, so no sessions can be shown. Ask an admin to check your account.
+        </Alert>
+      )}
       {sessions.length > 0 && (
         <>
           <CardGallery

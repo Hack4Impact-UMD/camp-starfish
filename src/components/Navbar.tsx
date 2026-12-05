@@ -7,7 +7,6 @@ import { useAuth } from "@/auth/useAuth";
 import { signOut } from "@/auth/authN";
 import { Role } from "@/types/people/personTypes";
 import { Anchor, Button, Image, Text } from "@mantine/core";
-import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import useNotifications from "@/features/notifications/useNotifications";
 
@@ -23,7 +22,6 @@ const navbarLinks: { name: string; href: string; roles: Role[] }[] = [
 const Navbar: React.FC = () => {
   const auth = useAuth();
   const role = auth.role;
-  const queryClient = useQueryClient();
   const router = useRouter();
   const notifications = useNotifications();
   const [signingOut, setSigningOut] = useState(false);
@@ -31,9 +29,8 @@ const Navbar: React.FC = () => {
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
+      // AuthProvider clears cached data when the user changes
       await signOut();
-      // Drop cached data so the next person to sign in can't see this user's data
-      queryClient.clear();
       router.push("/");
     } catch {
       notifications.error("Failed to sign out. Please try again.");

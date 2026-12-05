@@ -1,7 +1,7 @@
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { SectionScheduleDoc } from "./types/documents";
 import { collection, CollectionReference, doc, DocumentReference, DocumentSnapshot, QueryDocumentSnapshot, Transaction, UpdateData, WithFieldValue, WriteBatch } from "firebase/firestore";
-import { deleteDoc, executeQuery, getDoc, setDoc, updateDoc } from "./firestoreClientOperations";
+import { deleteDoc, executeQuery, getDoc, isNotFoundError, setDoc, updateDoc } from "./firestoreClientOperations";
 import { db } from "@/config/firebase";
 import { RootLevelCollection, SectionsSubcollection, SessionsSubcollection } from "./types/collections";
 import { FirestoreQueryOptions } from "./types/queries";
@@ -65,9 +65,18 @@ function getPublishedSectionScheduleDocRef(sessionId: string, sectionId: string)
   return doc(db, RootLevelCollection.SESSIONS, sessionId, SessionsSubcollection.SECTIONS, sectionId, SectionsSubcollection.PUBLISHED_SCHEDULE, SectionsSubcollection.PUBLISHED_SCHEDULE) as DocumentReference<SectionScheduleDoc, SectionScheduleDoc>;
 }
 
-export async function getPublishedSectionScheduleDoc(sessionId: string, sectionId: string, transaction?: Transaction): Promise<SectionSchedule> {
-  const snapshot = await getDoc<SectionScheduleDoc>(getPublishedSectionScheduleDocRef(sessionId, sectionId), transaction);
-  return fromFirestore(snapshot);
+/**
+ * Returns null if there is no published copy, e.g. for sections published before published copies existed,
+ * so callers can ask for the schedule to be published again instead of showing a load error.
+ */
+export async function getPublishedSectionScheduleDoc(sessionId: string, sectionId: string, transaction?: Transaction): Promise<SectionSchedule | null> {
+  try {
+    const snapshot = await getDoc<SectionScheduleDoc>(getPublishedSectionScheduleDocRef(sessionId, sectionId), transaction);
+    return fromFirestore(snapshot);
+  } catch (error) {
+    if (isNotFoundError(error)) return null;
+    throw error;
+  }
 }
 
 /** Copies the saved schedule, as stored, into the published schedule. */

@@ -68,6 +68,9 @@ export default function DownloadDaySchedulePDFButton(
       onClick: () =>
         notifications.error("Failed to generate PDF. Please try again later."),
     });
+  } else if (scheduleQuery.data === null) {
+    // No published copy to export (section published before published copies existed)
+    return cloneElement(baseExportButton, { disabled: true });
   } else if (
     attendeesQuery.status === "pending" ||
     freeplayQuery.status === "pending" ||

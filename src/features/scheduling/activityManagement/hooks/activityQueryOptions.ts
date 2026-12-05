@@ -11,7 +11,11 @@ type ActivityIdentifier = {
   activityId: UUIDV4;
 }
 
-const selectActivityFactory = memoize((ids: Pick<ActivityIdentifier, "blockId" | "activityId">) => (sectionSchedule: SectionSchedule) => sectionSchedule.blocks[ids.blockId]?.activities[ids.activityId], { maxSize: 100 });
+// A missing published copy is handled before any activity is rendered, so there's always a schedule here
+const selectActivityFactory = memoize((ids: Pick<ActivityIdentifier, "blockId" | "activityId">) => (sectionSchedule: SectionSchedule | null) => {
+  if (!sectionSchedule) throw Error("Schedule not found");
+  return sectionSchedule.blocks[ids.blockId]?.activities[ids.activityId];
+}, { maxSize: 100 });
 
 export default function activityQueryOptions(ids: ActivityIdentifier, version: ScheduleVersion = "draft") {
   const { sessionId, sectionId, blockId, activityId } = ids;

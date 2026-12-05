@@ -1,6 +1,6 @@
 "use client";
 
-import { ActionIcon, Box, SimpleGrid, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Box, SimpleGrid, Tooltip } from "@mantine/core";
 import { ScheduleVersion, sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
 import { sectionQueryOptions } from "@/hooks/sections/useSection";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
@@ -94,7 +94,7 @@ function ActivityGridSchedule(props: ActivityGridProps) {
   );
 
   const handleDragEnd = (result: DropResult) => {
-    if (editingDisabled || readOnly) return;
+    if (editingDisabled || readOnly || !schedule) return;
     const { source, destination, draggableId } = result;
     if (!destination) return;
     const updatedSchedule = moveAssignment(
@@ -128,6 +128,11 @@ function ActivityGridSchedule(props: ActivityGridProps) {
     () => ({ draftSchedule: draftSchedule ?? null, isStructureLocked: hasUnsavedChanges, isReadOnly: readOnly, scheduleVersion }),
     [draftSchedule, hasUnsavedChanges, readOnly, scheduleVersion],
   );
+
+  // Only the published copy can be missing (sections published before published copies existed)
+  if (!schedule) {
+    return <Alert color="blue" title="Schedule not available">This schedule needs to be published again before it can be shown here.</Alert>;
+  }
 
   return (
     <ScheduleDraftContext.Provider value={scheduleDraft}>

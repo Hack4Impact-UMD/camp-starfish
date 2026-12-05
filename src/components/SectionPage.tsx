@@ -5,7 +5,7 @@ import { useAuth } from "@/auth/useAuth";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { Session, SchedulingSection } from "@/types/sessions/sessionTypes";
 import LoadingPage from "@/app/loading";
-import { usePublishSectionSchedule } from "@/features/scheduling/publishing/publishSectionSchedule";
+import { ScheduleChangedSincePublishError, usePublishSectionSchedule } from "@/features/scheduling/publishing/publishSectionSchedule";
 import moment from "moment";
 import useSession from "@/hooks/sessions/useSession";
 import useSection from "@/hooks/sections/useSection";
@@ -38,6 +38,9 @@ export default function SectionPage(props: SectionPageProps) {
   // Only ADMINs can edit schedules (enforced by firestore.rules); everyone else gets a view-only page
   const { role } = useAuth();
   const canEdit = role === "ADMIN";
+  const isPublished = !!sectionQuery.data && !isCommonSection(sectionQuery.data) && !!sectionQuery.data.publishedAt;
+  // Non-admins only see the published copy, which is missing for sections published before published copies existed
+  const publishedScheduleQuery = useSectionSchedule(sessionId, sectionId, !canEdit && isPublished, "published");
 
   // Only show loading/error when there's no data yet. A failed background refetch keeps the cached data,
   // and unmounting SectionPageContent then would throw away the user's unsaved edits.
@@ -60,6 +63,21 @@ export default function SectionPage(props: SectionPageProps) {
         </Alert>
       </PageContainer>
     );
+  }
+
+  if (!canEdit) {
+    // Load errors are left to the grid and export button, which share this query
+    if (publishedScheduleQuery.isPending) return <LoadingPage />;
+    if (publishedScheduleQuery.data === null) {
+      return (
+        <PageContainer>
+          <SectionPageHeader session={sessionQuery.data} section={sectionQuery.data} readOnly />
+          <Alert color="blue" title="Schedule not available">
+            This schedule needs to be published again before it can be shown here. Ask an admin to publish it again.
+          </Alert>
+        </PageContainer>
+      );
+    }
   }
 
   return (
@@ -124,12 +142,13 @@ function SectionPageContent(props: SectionPageContentProps) {
   // The draft is only used for editing and validation; non-admins can't read it and see the published copy in the grid instead
   const scheduleQuery = useSectionSchedule(session.id, section.id, canEdit);
   const attendeesQuery = useAttendeeList(session.id);
-  const bunksQuery = useBunkList(session.id);
-  const daysOffQuery = useDaysOffSchedule(session.id);
+  // Bunks, days off and the first bundle are only used to validate edits, which only ADMINs make
+  const bunksQuery = useBunkList(session.id, {}, canEdit);
+  const daysOffQuery = useDaysOffSchedule(session.id, canEdit);
   const firstBundleQuery = useSectionList(session.id, {
     where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
     orderBy: [{ fieldPath: "startDate", direction: "asc" }], limit: 1,
-  }, section.type === "BUNDLE");
+  }, canEdit && section.type === "BUNDLE");
   const schedule = draft?.schedule ?? scheduleQuery.data;
   const attendees = attendeesQuery.data;
   const bunks = bunksQuery.data;
@@ -250,20 +269,33 @@ function SectionPageContent(props: SectionPageContentProps) {
               // Don't stamp publishedAt on a schedule that's about to be replaced, isn't fully saved yet, or couldn't be loaded
               disabled={
                 !scheduleQuery.data ||
+                // A refetch after a block/activity edit may not have landed yet, so the loaded schedule could be stale
+                scheduleQuery.isFetching ||
                 hasUnsavedChanges ||
                 generateSectionScheduleMutation.isPending ||
                 saveSectionScheduleMutation.isPending
               }
               loading={publishMutation.isPending}
               onClick={() => {
+                if (!scheduleQuery.data) return;
                 publishMutation.mutate(
                   {
                     sessionId: session.id,
                     sectionId: section.id,
+                    // Only publish the schedule shown here, not one saved elsewhere since it was loaded
+                    expectedSchedule: scheduleQuery.data,
                   },
                   {
                     onSuccess: () => notifications.success("Schedule published."),
-                    onError: () => notifications.error("Failed to publish the schedule. Please try again."),
+                    onError: (error) => {
+                      if (error instanceof ScheduleChangedSincePublishError) {
+                        // There are no unsaved changes while publishing, so reloading the saved schedule loses nothing
+                        void scheduleQuery.refetch();
+                        notifications.error("The saved schedule changed since it was loaded, so it wasn't published. Review the latest schedule, then publish again.");
+                      } else {
+                        notifications.error("Failed to publish the schedule. Please try again.");
+                      }
+                    },
                   },
                 );
               }}

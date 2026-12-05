@@ -127,10 +127,15 @@ export function EditSectionModalContent(props: EditSectionModalContentProps) {
 
   const handleDelete = () => {
     if (!isEditMode) return;
-    deleteSectionMutation.mutate({
-      sessionId: section.sessionId,
-      sectionId: section.id,
-    });
+    deleteSectionMutation.mutate(
+      {
+        sessionId: section.sessionId,
+        sectionId: section.id,
+      },
+      {
+        onSuccess: () => modals.closeAll(),
+      },
+    );
   };
 
   const mutationIsPending =

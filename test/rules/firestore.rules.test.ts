@@ -24,6 +24,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 const SESSION_ID = "session-1";
@@ -130,6 +131,17 @@ describe("ADMIN", () => {
       await assertSucceeds(write(admin(), `${sessionPath()}/${subcollection}/doc`));
     }
   });
+
+  test("can delete a section together with its schedules and preferences, even ones that don't exist", async () => {
+    const db = admin().firestore();
+    for (const sectionId of [PUBLISHED_SECTION_ID, UNPUBLISHED_SECTION_ID, "new-section"]) {
+      const batch = writeBatch(db);
+      for (const path of [schedulePath(sectionId), publishedSchedulePath(sectionId), preferencesPath(sectionId), sectionPath(sectionId)]) {
+        batch.delete(doc(db, path));
+      }
+      await assertSucceeds(batch.commit());
+    }
+  });
 });
 
 describe("STAFF attending the session", () => {
@@ -155,6 +167,12 @@ describe("STAFF attending the session", () => {
   test("can read the published schedule only while its section is published", async () => {
     await assertSucceeds(read(sessionStaff(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
     await assertFails(read(sessionStaff(), publishedSchedulePath(UNPUBLISHED_SECTION_ID)));
+  });
+
+  test("gets a missing published schedule (section published before published copies existed) as not found, not denied", async () => {
+    await testEnv.withSecurityRulesDisabled((context) => deleteDoc(doc(context.firestore(), publishedSchedulePath(PUBLISHED_SECTION_ID))));
+    const published = await assertSucceeds(read(sessionStaff(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
+    assert.equal(published.exists(), false);
   });
 
   test("can't read the working schedule, even once published, so edits saved after publishing stay hidden", async () => {
