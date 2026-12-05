@@ -23,8 +23,9 @@ import { useAuth } from "@/auth/useAuth";
 export default function SessionsPage() {
   const [editMode, setEditMode] = useState(false);
 
-  const { token } = useAuth();
-  const isStaff = token?.claims.role === "STAFF";
+  const { token, role } = useAuth();
+  const isStaff = role === "STAFF";
+  const isAdmin = role === "ADMIN";
 
   const sessionsQuery = useSessionList({
     // security rules only let STAFF read sessions they attend, so their query must be limited to those
@@ -49,7 +50,7 @@ export default function SessionsPage() {
       <Group className="justify-between items-center">
         <Title order={1}>Sessions</Title>
         {/* Only ADMINs can create, edit or delete sessions (enforced by firestore.rules) */}
-        {!isStaff && (
+        {isAdmin && (
           <Group gap="sm">
             <Tooltip label="Toggle Edit Mode">
               <ActionIcon onClick={() => setEditMode((prev) => !prev)}>
@@ -84,7 +85,7 @@ export default function SessionsPage() {
               <SessionCard
                 key={session.id}
                 sessionId={session.id}
-                editMode={editMode && !isStaff}
+                editMode={editMode && isAdmin}
               />
             )}
             groups={{
