@@ -39,6 +39,8 @@ interface ActivityGridProps {
   /** Called when an assignee is dragged to a new position, with the edited schedule and the schedule it was edited from. */
   onScheduleChange: (schedule: SectionSchedule, previousSchedule: SectionSchedule) => void;
   editingDisabled?: boolean;
+  /** View-only mode for users who can't edit schedules: no drag and drop, no block/activity controls. */
+  readOnly?: boolean;
 }
 
 export default function ActivityGrid(props: ActivityGridProps) {
@@ -67,7 +69,7 @@ function ActivityGridContent(props: ActivityGridProps) {
 }
 
 function ActivityGridSchedule(props: ActivityGridProps) {
-  const { sessionId, sectionId, draftSchedule, onScheduleChange, editingDisabled } = props;
+  const { sessionId, sectionId, draftSchedule, onScheduleChange, editingDisabled, readOnly = false } = props;
 
   const scheduleQuery = useSuspenseQuery(
     sectionScheduleQueryOptions(sessionId, sectionId),
@@ -88,7 +90,7 @@ function ActivityGridSchedule(props: ActivityGridProps) {
   );
 
   const handleDragEnd = (result: DropResult) => {
-    if (editingDisabled) return;
+    if (editingDisabled || readOnly) return;
     const { source, destination, draggableId } = result;
     if (!destination) return;
     const updatedSchedule = moveAssignment(
@@ -119,8 +121,8 @@ function ActivityGridSchedule(props: ActivityGridProps) {
   };
 
   const scheduleDraft = useMemo(
-    () => ({ draftSchedule: draftSchedule ?? null, isStructureLocked: hasUnsavedChanges }),
-    [draftSchedule, hasUnsavedChanges],
+    () => ({ draftSchedule: draftSchedule ?? null, isStructureLocked: hasUnsavedChanges, isReadOnly: readOnly }),
+    [draftSchedule, hasUnsavedChanges, readOnly],
   );
 
   return (
@@ -139,7 +141,7 @@ function ActivityGridSchedule(props: ActivityGridProps) {
               blockId={blockId}
             />
           ))}
-          <div className="col-start-1 col-end-6">
+          {!readOnly && <div className="col-start-1 col-end-6">
             <Tooltip label={STRUCTURE_LOCKED_MESSAGE} disabled={!hasUnsavedChanges}>
               {/* data-disabled (not disabled) so the tooltip still receives hover events */}
               <ActionIcon
@@ -163,7 +165,7 @@ function ActivityGridSchedule(props: ActivityGridProps) {
                 <MdAdd size={20} />
               </ActionIcon>
             </Tooltip>
-          </div>
+          </div>}
         </SimpleGrid>
       </DragDropContext>
     </ScheduleDraftContext.Provider>

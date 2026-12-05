@@ -46,11 +46,13 @@ interface AssignmentListProps {
 function AssignmentList(props: AssignmentListProps) {
   const { blockId, activityId, field, assigneeIds, renderAssignee, itemClassName } = props;
   const location = { blockId, activityId, field };
+  const { isReadOnly } = useScheduleDraft();
 
   return (
     <Droppable
       droppableId={getAssignmentListId(location)}
       type={getAssignmentListType(blockId, field)}
+      isDropDisabled={isReadOnly}
     >
       {(droppableProvided, droppableSnapshot) => (
         <div
@@ -65,13 +67,15 @@ function AssignmentList(props: AssignmentListProps) {
               key={assigneeId}
               draggableId={getAssignmentItemId(location, assigneeId)}
               index={index}
+              isDragDisabled={isReadOnly}
             >
               {(draggableProvided, draggableSnapshot) => (
                 <div
                   ref={draggableProvided.innerRef}
                   {...draggableProvided.draggableProps}
                   {...draggableProvided.dragHandleProps}
-                  className={classNames("px-1 rounded-sm cursor-grab hover:bg-neutral-2", itemClassName, {
+                  className={classNames("px-1 rounded-sm", itemClassName, {
+                    "cursor-grab hover:bg-neutral-2": !isReadOnly,
                     "bg-white shadow-md": draggableSnapshot.isDragging,
                   })}
                 >

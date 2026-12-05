@@ -14,11 +14,14 @@ interface ScheduleDraft {
    * Block them until the draft is saved or discarded.
    */
   isStructureLocked: boolean;
+  /** The user can only view the schedule (e.g. STAFF): hide editing controls and turn off drag and drop. */
+  isReadOnly: boolean;
 }
 
 export const ScheduleDraftContext = createContext<ScheduleDraft>({
   draftSchedule: null,
   isStructureLocked: false,
+  isReadOnly: false,
 });
 
 export function useScheduleDraft(): ScheduleDraft {
