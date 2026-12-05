@@ -247,8 +247,9 @@ function SectionPageContent(props: SectionPageContentProps) {
             </Button>
             <Button
               color="green"
-              // Don't stamp publishedAt on a schedule that's about to be replaced or isn't fully saved yet
+              // Don't stamp publishedAt on a schedule that's about to be replaced, isn't fully saved yet, or couldn't be loaded
               disabled={
+                !scheduleQuery.data ||
                 hasUnsavedChanges ||
                 generateSectionScheduleMutation.isPending ||
                 saveSectionScheduleMutation.isPending
