@@ -55,3 +55,27 @@ export async function updateSectionScheduleDoc(sessionId: string, sectionId: str
 export async function deleteSectionScheduleDoc(sessionId: string, sectionId: string, instance?: Transaction | WriteBatch): Promise<void> {
   await deleteDoc<SectionScheduleDoc>(getSectionScheduleDocRef(sessionId, sectionId), instance);
 }
+
+/*
+ * Published schedule: a copy of the schedule taken when an ADMIN publishes the section. STAFF only ever read this copy,
+ * so the working schedule above can be edited and saved without STAFF seeing the changes until it's published again.
+ */
+
+function getPublishedSectionScheduleDocRef(sessionId: string, sectionId: string): DocumentReference<SectionScheduleDoc, SectionScheduleDoc> {
+  return doc(db, RootLevelCollection.SESSIONS, sessionId, SessionsSubcollection.SECTIONS, sectionId, SectionsSubcollection.PUBLISHED_SCHEDULE, SectionsSubcollection.PUBLISHED_SCHEDULE) as DocumentReference<SectionScheduleDoc, SectionScheduleDoc>;
+}
+
+export async function getPublishedSectionScheduleDoc(sessionId: string, sectionId: string, transaction?: Transaction): Promise<SectionSchedule> {
+  const snapshot = await getDoc<SectionScheduleDoc>(getPublishedSectionScheduleDocRef(sessionId, sectionId), transaction);
+  return fromFirestore(snapshot);
+}
+
+/** Copies the saved schedule, as stored, into the published schedule. */
+export async function copySectionScheduleToPublished(sessionId: string, sectionId: string, transaction: Transaction): Promise<void> {
+  const snapshot = await getDoc<SectionScheduleDoc>(getSectionScheduleDocRef(sessionId, sectionId), transaction);
+  transaction.set(getPublishedSectionScheduleDocRef(sessionId, sectionId), snapshot.data()!);
+}
+
+export async function deletePublishedSectionScheduleDoc(sessionId: string, sectionId: string, instance?: Transaction | WriteBatch): Promise<void> {
+  await deleteDoc<SectionScheduleDoc>(getPublishedSectionScheduleDocRef(sessionId, sectionId), instance);
+}

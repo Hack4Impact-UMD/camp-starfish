@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { ScheduleVersion } from "@/hooks/schedules/useSectionSchedule";
 
 export const STRUCTURE_LOCKED_MESSAGE = "Save or discard your changes first";
 
@@ -16,12 +17,15 @@ interface ScheduleDraft {
   isStructureLocked: boolean;
   /** The user can only view the schedule (e.g. STAFF): hide editing controls and turn off drag and drop. */
   isReadOnly: boolean;
+  /** Which saved schedule the grid shows: the draft ADMINs edit, or the published copy STAFF see. */
+  scheduleVersion: ScheduleVersion;
 }
 
 export const ScheduleDraftContext = createContext<ScheduleDraft>({
   draftSchedule: null,
   isStructureLocked: false,
   isReadOnly: false,
+  scheduleVersion: "draft",
 });
 
 export function useScheduleDraft(): ScheduleDraft {

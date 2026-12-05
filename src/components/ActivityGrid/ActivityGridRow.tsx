@@ -30,8 +30,8 @@ interface ActivityGridRowProps {
 export default function ActivityGridRow(props: ActivityGridRowProps) {
   const { sessionId, sectionId, blockId, index } = props;
 
-  const { draftSchedule, isStructureLocked, isReadOnly } = useScheduleDraft();
-  const blockQuery = useSuspenseQuery(blockQueryOptions({ sessionId, sectionId, blockId }));
+  const { draftSchedule, isStructureLocked, isReadOnly, scheduleVersion } = useScheduleDraft();
+  const blockQuery = useSuspenseQuery(blockQueryOptions({ sessionId, sectionId, blockId }, scheduleVersion));
   // Rows are rendered from the draft while there is one, so its block always exists there
   const block = draftSchedule?.blocks[blockId] ?? blockQuery.data;
 

@@ -4,6 +4,7 @@
  */
 import { after, before, beforeEach, describe, test } from "node:test";
 import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
 import {
   assertFails,
   assertSucceeds,
@@ -49,6 +50,7 @@ const unauthenticated = () => testEnv.unauthenticatedContext();
 const sessionPath = (sessionId = SESSION_ID) => `sessions/${sessionId}`;
 const sectionPath = (sectionId: string) => `${sessionPath()}/sections/${sectionId}`;
 const schedulePath = (sectionId: string) => `${sectionPath(sectionId)}/schedule/schedule`;
+const publishedSchedulePath = (sectionId: string) => `${sectionPath(sectionId)}/publishedSchedule/publishedSchedule`;
 const preferencesPath = (sectionId: string) => `${sectionPath(sectionId)}/activityPreferences/activityPreferences`;
 
 const read = (context: RulesTestContext, path: string) => getDoc(doc(context.firestore(), path));
@@ -85,6 +87,9 @@ beforeEach(async () => {
       await setDoc(doc(db, schedulePath(sectionId)), { blocks: {} });
       await setDoc(doc(db, preferencesPath(sectionId)), { blocks: {} });
     }
+    await setDoc(doc(db, publishedSchedulePath(PUBLISHED_SECTION_ID)), { blocks: {} });
+    // A published copy left behind on an unpublished section must still be hidden from STAFF
+    await setDoc(doc(db, publishedSchedulePath(UNPUBLISHED_SECTION_ID)), { blocks: {} });
     for (const subcollection of SESSION_SUBCOLLECTIONS) {
       await setDoc(doc(db, `${sessionPath()}/${subcollection}/doc`), { test: true });
     }
@@ -106,6 +111,12 @@ describe("ADMIN", () => {
     await assertSucceeds(write(admin(), sectionPath("new-section")));
     await assertSucceeds(read(admin(), schedulePath(UNPUBLISHED_SECTION_ID)));
     await assertSucceeds(write(admin(), schedulePath(UNPUBLISHED_SECTION_ID)));
+  });
+
+  test("can read and write published schedules", async () => {
+    await assertSucceeds(read(admin(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
+    await assertSucceeds(write(admin(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
+    await assertSucceeds(write(admin(), publishedSchedulePath("new-section")));
   });
 
   test("can read and write activity preferences", async () => {
@@ -141,9 +152,20 @@ describe("STAFF attending the session", () => {
     await assertSucceeds(getDocs(collection(sessionStaff().firestore(), `${sessionPath()}/sections`)));
   });
 
-  test("can read a schedule only once its section is published", async () => {
-    await assertSucceeds(read(sessionStaff(), schedulePath(PUBLISHED_SECTION_ID)));
+  test("can read the published schedule only while its section is published", async () => {
+    await assertSucceeds(read(sessionStaff(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
+    await assertFails(read(sessionStaff(), publishedSchedulePath(UNPUBLISHED_SECTION_ID)));
+  });
+
+  test("can't read the working schedule, even once published, so edits saved after publishing stay hidden", async () => {
+    await assertFails(read(sessionStaff(), schedulePath(PUBLISHED_SECTION_ID)));
     await assertFails(read(sessionStaff(), schedulePath(UNPUBLISHED_SECTION_ID)));
+  });
+
+  test("keeps seeing the published schedule after an ADMIN saves edits, until it's published again", async () => {
+    await assertSucceeds(setDoc(doc(admin().firestore(), schedulePath(PUBLISHED_SECTION_ID)), { blocks: { edited: true } }));
+    const published = await assertSucceeds(read(sessionStaff(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
+    assert.deepStrictEqual(published.data(), { blocks: {} });
   });
 
   test("can read other session data", async () => {
@@ -163,6 +185,7 @@ describe("STAFF attending the session", () => {
     await assertFails(write(sessionStaff(), sectionPath(PUBLISHED_SECTION_ID)));
     await assertFails(updateDoc(doc(sessionStaff().firestore(), sectionPath(UNPUBLISHED_SECTION_ID)), { publishedAt: Timestamp.now() }));
     await assertFails(write(sessionStaff(), schedulePath(PUBLISHED_SECTION_ID)));
+    await assertFails(write(sessionStaff(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
     await assertFails(write(sessionStaff(), preferencesPath(PUBLISHED_SECTION_ID)));
     for (const subcollection of SESSION_SUBCOLLECTIONS) {
       await assertFails(write(sessionStaff(), `${sessionPath()}/${subcollection}/doc`));
@@ -175,6 +198,7 @@ describe("STAFF not attending the session", () => {
     await assertFails(read(otherStaff(), sessionPath()));
     await assertFails(read(otherStaff(), sectionPath(PUBLISHED_SECTION_ID)));
     await assertFails(read(otherStaff(), schedulePath(PUBLISHED_SECTION_ID)));
+    await assertFails(read(otherStaff(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
     for (const subcollection of SESSION_SUBCOLLECTIONS) {
       await assertFails(read(otherStaff(), `${sessionPath()}/${subcollection}/doc`));
     }
@@ -187,6 +211,41 @@ describe("STAFF not attending the session", () => {
   });
 });
 
+describe("Sessions with missing fields (robustness)", () => {
+  const MALFORMED_SESSION_ID = "malformed-session";
+  const NO_PUBLISHED_AT_SECTION_ID = "no-published-at-section";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      // A session document with no attendeeIds field at all (e.g. legacy data)
+      await setDoc(doc(db, sessionPath(MALFORMED_SESSION_ID)), {
+        name: "Malformed",
+        startDate: Timestamp.now(),
+        endDate: Timestamp.now(),
+      });
+      // A section with no publishedAt field at all, rather than publishedAt: null
+      await setDoc(doc(db, sectionPath(NO_PUBLISHED_AT_SECTION_ID)), { name: "No publishedAt" });
+      await setDoc(doc(db, publishedSchedulePath(NO_PUBLISHED_AT_SECTION_ID)), { blocks: {} });
+    });
+  });
+
+  test("STAFF is denied a session missing attendeeIds, without erroring their session list", async () => {
+    await assertFails(read(sessionStaff(), sessionPath(MALFORMED_SESSION_ID)));
+    // The array-contains query must still succeed with the malformed session present in the collection
+    const sessions = collection(sessionStaff().firestore(), "sessions");
+    await assertSucceeds(getDocs(query(sessions, where("attendeeIds.staff", "array-contains", SESSION_STAFF_ID))));
+  });
+
+  test("STAFF attendee is denied a schedule whose section has no publishedAt field", async () => {
+    await assertFails(read(sessionStaff(), publishedSchedulePath(NO_PUBLISHED_AT_SECTION_ID)));
+  });
+
+  test("ADMIN can still read a session missing attendeeIds", async () => {
+    await assertSucceeds(read(admin(), sessionPath(MALFORMED_SESSION_ID)));
+  });
+});
+
 describe("Other users", () => {
   for (const [name, context] of [["CAMPER", camper], ["unauthenticated", unauthenticated]] as const) {
     test(`${name} can't read or write session data`, async () => {
@@ -194,6 +253,7 @@ describe("Other users", () => {
       await assertFails(getDocs(collection(context().firestore(), "sessions")));
       await assertFails(read(context(), sectionPath(PUBLISHED_SECTION_ID)));
       await assertFails(read(context(), schedulePath(PUBLISHED_SECTION_ID)));
+      await assertFails(read(context(), publishedSchedulePath(PUBLISHED_SECTION_ID)));
       await assertFails(read(context(), `${sessionPath()}/attendees/doc`));
       await assertFails(write(context(), sessionPath("new-session")));
     });

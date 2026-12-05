@@ -1,7 +1,7 @@
 "use client";
 
 import { ActionIcon, Box, SimpleGrid, Tooltip } from "@mantine/core";
-import { sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
+import { ScheduleVersion, sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
 import { sectionQueryOptions } from "@/hooks/sections/useSection";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
@@ -39,7 +39,10 @@ interface ActivityGridProps {
   /** Called when an assignee is dragged to a new position, with the edited schedule and the schedule it was edited from. */
   onScheduleChange: (schedule: SectionSchedule, previousSchedule: SectionSchedule) => void;
   editingDisabled?: boolean;
-  /** View-only mode for users who can't edit schedules: no drag and drop, no block/activity controls. */
+  /**
+   * View-only mode for users who can't edit schedules: no drag and drop, no block/activity controls,
+   * and the published schedule is shown instead of the draft.
+   */
   readOnly?: boolean;
 }
 
@@ -71,8 +74,9 @@ function ActivityGridContent(props: ActivityGridProps) {
 function ActivityGridSchedule(props: ActivityGridProps) {
   const { sessionId, sectionId, draftSchedule, onScheduleChange, editingDisabled, readOnly = false } = props;
 
+  const scheduleVersion: ScheduleVersion = readOnly ? "published" : "draft";
   const scheduleQuery = useSuspenseQuery(
-    sectionScheduleQueryOptions(sessionId, sectionId),
+    sectionScheduleQueryOptions(sessionId, sectionId, scheduleVersion),
   );
   const schedule = draftSchedule ?? scheduleQuery.data;
   const hasUnsavedChanges = !!draftSchedule;
@@ -121,8 +125,8 @@ function ActivityGridSchedule(props: ActivityGridProps) {
   };
 
   const scheduleDraft = useMemo(
-    () => ({ draftSchedule: draftSchedule ?? null, isStructureLocked: hasUnsavedChanges, isReadOnly: readOnly }),
-    [draftSchedule, hasUnsavedChanges, readOnly],
+    () => ({ draftSchedule: draftSchedule ?? null, isStructureLocked: hasUnsavedChanges, isReadOnly: readOnly, scheduleVersion }),
+    [draftSchedule, hasUnsavedChanges, readOnly, scheduleVersion],
   );
 
   return (

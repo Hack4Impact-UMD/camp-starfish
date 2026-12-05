@@ -115,9 +115,9 @@ function BunkRoster(props: BunkRosterProps) {
 export default function ActivityGridCell(props: ActivityGridCellProps) {
   const { sessionId, sectionId, blockId, activityId } = props;
 
-  const { draftSchedule } = useScheduleDraft();
+  const { draftSchedule, scheduleVersion } = useScheduleDraft();
   const activityQuery = useSuspenseQuery(
-    activityQueryOptions({ sessionId, sectionId, blockId, activityId }),
+    activityQueryOptions({ sessionId, sectionId, blockId, activityId }, scheduleVersion),
   );
   // Cells are rendered from the draft while there is one, so its activity always exists there
   const activity = draftSchedule?.blocks[blockId]?.activities[activityId] ?? activityQuery.data;

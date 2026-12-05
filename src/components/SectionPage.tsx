@@ -121,7 +121,8 @@ function SectionPageContent(props: SectionPageContentProps) {
   const [draft, setDraft] = useState<{ schedule: SectionSchedule; base: SectionSchedule; generated: boolean } | null>(null);
   const [overrideSchedule, setOverrideSchedule] = useState<SectionSchedule | null>(null);
   const hasUnsavedChanges = draft !== null;
-  const scheduleQuery = useSectionSchedule(session.id, section.id);
+  // The draft is only used for editing and validation; non-admins can't read it and see the published copy in the grid instead
+  const scheduleQuery = useSectionSchedule(session.id, section.id, canEdit);
   const attendeesQuery = useAttendeeList(session.id);
   const bunksQuery = useBunkList(session.id);
   const daysOffQuery = useDaysOffSchedule(session.id);
@@ -165,7 +166,12 @@ function SectionPageContent(props: SectionPageContentProps) {
     saveSectionScheduleMutation.mutate(
       { sectionSchedule: currentDraft.schedule, ...(currentDraft.generated ? { overwriteBaseline: baseline } : { baseSchedule: baseline }) },
       {
-        onSuccess: () => { setDraft(null); setOverrideSchedule(null); notifications.success("Schedule saved."); },
+        onSuccess: () => {
+          setDraft(null);
+          setOverrideSchedule(null);
+          // STAFF keep seeing the published copy, so remind ADMINs that saved changes aren't live yet
+          notifications.success(section.publishedAt ? "Schedule saved. Publish again to show these changes to staff." : "Schedule saved.");
+        },
         onError: (error) => {
           if (error instanceof ScheduleChangedError) {
             openConfirmationModal({
@@ -264,12 +270,13 @@ function SectionPageContent(props: SectionPageContentProps) {
               PUBLISH
             </Button>
           </>}
-          {/* Export only reads the saved schedule, so everyone who can view it can export it */}
+          {/* Export only reads a saved schedule, so everyone who can view it can export it: ADMINs the draft, others the published copy */}
           <DownloadDaySchedulePDFButton
             sectionId={section.id}
             sessionId={session.id}
             date={section.startDate}
             disabled={hasUnsavedChanges}
+            scheduleVersion={canEdit ? "draft" : "published"}
           />
         </div>
       </SectionPageHeader>
