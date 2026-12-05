@@ -30,8 +30,8 @@ interface ActivityGridRowProps {
 export default function ActivityGridRow(props: ActivityGridRowProps) {
   const { sessionId, sectionId, blockId, index } = props;
 
-  const { draftSchedule, isStructureLocked } = useScheduleDraft();
-  const blockQuery = useSuspenseQuery(blockQueryOptions({ sessionId, sectionId, blockId }));
+  const { draftSchedule, isStructureLocked, isReadOnly, scheduleVersion } = useScheduleDraft();
+  const blockQuery = useSuspenseQuery(blockQueryOptions({ sessionId, sectionId, blockId }, scheduleVersion));
   // Rows are rendered from the draft while there is one, so its block always exists there
   const block = draftSchedule?.blocks[blockId] ?? blockQuery.data;
 
@@ -42,7 +42,7 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
   return (
     <>
       <div className="flex flex-col justify-center items-center w-full h-full pb-xs border border-solid border-neutral-5 bg-neutral-2">
-        <Menu position="bottom-end">
+        {!isReadOnly && <Menu position="bottom-end">
           <Menu.Target>
             <ActionIcon
               size="xs"
@@ -86,7 +86,7 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
               Delete
             </Menu.Item>
           </Menu.Dropdown>
-        </Menu>
+        </Menu>}
         <div className="flex flex-col justify-center items-center grow">
           <Text className="text-sm font-semibold">Block {index}</Text>
           <Badge variant="subtle" size="md">
@@ -97,7 +97,10 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
         </div>
       </div>
 
-      <Tooltip label={STRUCTURE_LOCKED_MESSAGE} disabled={!isStructureLocked}>
+      {isReadOnly ? (
+        // Empty cell in place of the add-activity button, so the grid's columns stay aligned
+        <div className="border border-solid border-neutral-5" />
+      ) : <Tooltip label={STRUCTURE_LOCKED_MESSAGE} disabled={!isStructureLocked}>
         {/* data-disabled (not disabled) so the tooltip still receives hover events */}
         <ActionIcon
           classNames={{
@@ -119,7 +122,7 @@ export default function ActivityGridRow(props: ActivityGridRowProps) {
         >
           <MdAdd size={40} />
         </ActionIcon>
-      </Tooltip>
+      </Tooltip>}
       <ActionIcon
         classNames={{
           root: "w-full h-full rounded-none border border-solid border-neutral-5",

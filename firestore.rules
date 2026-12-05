@@ -22,52 +22,71 @@ service cloud.firestore {
       allow read, write: if isStaffOrAdmin();
     }
 
-    // Sessions collection
+    // The signed-in user's person ID (set as a custom claim when the account is created)
+    function campminderId() {
+      return request.auth.token.campminderId;
+    }
+
+    // STAFF listed as attendees of the session
+    function isSessionStaff(sessionId) {
+      return isStaff()
+        && campminderId() in get(/databases/$(database)/documents/sessions/$(sessionId)).data.get("attendeeIds", {}).get("staff", []);
+    }
+
+    function isSectionPublished(sessionId, sectionId) {
+      return get(/databases/$(database)/documents/sessions/$(sessionId)/sections/$(sectionId)).data.get("publishedAt", null) != null;
+    }
+
+    // Sessions: all ADMINs, plus STAFF attending the session (read only)
     match /sessions/{sessionId} {
-      allow read: if isStaffOrAdmin();
-      allow write: if isStaffOrAdmin();
-      
-      // Sections subcollection
+      // Uses resource.data (not get()) so STAFF can list their sessions with an array-contains query on attendeeIds.staff
+      allow read: if isAdmin() || (isStaff() && campminderId() in resource.data.get("attendeeIds", {}).get("staff", []));
+      allow write: if isAdmin();
+
       match /sections/{sectionId} {
-        allow read: if isStaffOrAdmin();
-        allow create, update, delete: if isStaffOrAdmin();
-        
-        // Section schedules subcollection
+        allow read: if isAdmin() || isSessionStaff(sessionId);
+        allow write: if isAdmin();
+
+        // Working schedule that ADMINs edit; changes saved here stay hidden from STAFF until published
         match /schedule/{scheduleId} {
-          allow read: if isStaffOrAdmin();
-          allow create, update, delete: if isStaffOrAdmin();
+          allow read, write: if isAdmin();
         }
-        
+
+        // Copy of the schedule taken when it was last published: the only schedule STAFF can see
+        match /publishedSchedule/{publishedScheduleId} {
+          allow read: if isAdmin() || (isSessionStaff(sessionId) && isSectionPublished(sessionId, sectionId));
+          allow write: if isAdmin();
+        }
+
+        // Camper preferences are only used to generate schedules, which only ADMINs do
         match /activityPreferences/{activityPreferencesId} {
-          allow read: if isStaffOrAdmin();
-          allow write: if isStaffOrAdmin();
+          allow read, write: if isAdmin();
         }
       }
-      
-      // Other subcollections
+
       match /attendees/{attendeeId} {
-        allow read: if isStaffOrAdmin();
-        allow write: if isStaffOrAdmin();
+        allow read: if isAdmin() || isSessionStaff(sessionId);
+        allow write: if isAdmin();
       }
-      
+
       match /bunks/{bunkId} {
-        allow read: if isStaffOrAdmin();
-        allow write: if isStaffOrAdmin();
+        allow read: if isAdmin() || isSessionStaff(sessionId);
+        allow write: if isAdmin();
       }
-      
+
       match /nightSchedules/{shiftId} {
-        allow read: if isStaffOrAdmin();
-        allow write: if isStaffOrAdmin();
+        allow read: if isAdmin() || isSessionStaff(sessionId);
+        allow write: if isAdmin();
       }
-      
+
       match /freeplays/{freeplayId} {
-        allow read: if isStaffOrAdmin();
-        allow write: if isStaffOrAdmin();
+        allow read: if isAdmin() || isSessionStaff(sessionId);
+        allow write: if isAdmin();
       }
 
       match /daysOffSchedule/{daysOffScheduleId} {
-        allow read: if isStaffOrAdmin();
-        allow write: if isStaffOrAdmin();
+        allow read: if isAdmin() || isSessionStaff(sessionId);
+        allow write: if isAdmin();
       }
     }
 

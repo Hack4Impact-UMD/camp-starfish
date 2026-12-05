@@ -46,11 +46,13 @@ interface AssignmentListProps {
 function AssignmentList(props: AssignmentListProps) {
   const { blockId, activityId, field, assigneeIds, renderAssignee, itemClassName } = props;
   const location = { blockId, activityId, field };
+  const { isReadOnly } = useScheduleDraft();
 
   return (
     <Droppable
       droppableId={getAssignmentListId(location)}
       type={getAssignmentListType(blockId, field)}
+      isDropDisabled={isReadOnly}
     >
       {(droppableProvided, droppableSnapshot) => (
         <div
@@ -65,13 +67,15 @@ function AssignmentList(props: AssignmentListProps) {
               key={assigneeId}
               draggableId={getAssignmentItemId(location, assigneeId)}
               index={index}
+              isDragDisabled={isReadOnly}
             >
               {(draggableProvided, draggableSnapshot) => (
                 <div
                   ref={draggableProvided.innerRef}
                   {...draggableProvided.draggableProps}
                   {...draggableProvided.dragHandleProps}
-                  className={classNames("px-1 rounded-sm cursor-grab hover:bg-neutral-2", itemClassName, {
+                  className={classNames("px-1 rounded-sm", itemClassName, {
+                    "cursor-grab hover:bg-neutral-2": !isReadOnly,
                     "bg-white shadow-md": draggableSnapshot.isDragging,
                   })}
                 >
@@ -111,9 +115,9 @@ function BunkRoster(props: BunkRosterProps) {
 export default function ActivityGridCell(props: ActivityGridCellProps) {
   const { sessionId, sectionId, blockId, activityId } = props;
 
-  const { draftSchedule } = useScheduleDraft();
+  const { draftSchedule, scheduleVersion } = useScheduleDraft();
   const activityQuery = useSuspenseQuery(
-    activityQueryOptions({ sessionId, sectionId, blockId, activityId }),
+    activityQueryOptions({ sessionId, sectionId, blockId, activityId }, scheduleVersion),
   );
   // Cells are rendered from the draft while there is one, so its activity always exists there
   const activity = draftSchedule?.blocks[blockId]?.activities[activityId] ?? activityQuery.data;

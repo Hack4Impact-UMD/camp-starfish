@@ -1,7 +1,7 @@
 import { db } from "@/config/firebase";
 import { deleteActivityPreferencesDoc, setActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { updateSectionDoc } from "@/data/firestore/sections";
-import { deleteSectionScheduleDoc, setSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
+import { deletePublishedSectionScheduleDoc, deleteSectionScheduleDoc, setSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { SchedulingSectionDoc } from "@/data/firestore/types/documents";
 import { getEmptyActivityPreferencesDoc, getEmptySectionScheduleDoc } from "@/types/scheduling/schedulingUtils";
 import { SectionType } from "@/types/sessions/sessionTypes";
@@ -32,6 +32,7 @@ async function updateSection(req: UpdateSectionRequest) {
             publishedAt: deleteField()
           }, transaction),
           deleteSectionScheduleDoc(sessionId, sectionId, transaction),
+          deletePublishedSectionScheduleDoc(sessionId, sectionId, transaction),
           deleteActivityPreferencesDoc(sessionId, sectionId, transaction)
         ]);
       });
@@ -53,6 +54,8 @@ async function updateSection(req: UpdateSectionRequest) {
         await Promise.all([
           updateSectionDoc(sessionId, sectionId, sectionUpdates, transaction),
           setSectionScheduleDoc(sessionId, sectionId, sectionScheduleDoc, transaction),
+          // The schedule is reset and the section unpublished, so STAFF must not keep seeing the old published copy
+          deletePublishedSectionScheduleDoc(sessionId, sectionId, transaction),
           setActivityPreferencesDoc(sessionId, sectionId, activityPreferencesDoc, transaction)
         ])
       });

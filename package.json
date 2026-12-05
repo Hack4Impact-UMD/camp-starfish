@@ -10,6 +10,7 @@
     "compile": "npx tsc --noEmit",
     "start": "next start",
     "lint": "eslint src",
+    "test:rules": "firebase emulators:exec --only firestore --project camp-starfish-rules-test \"tsx --test test/rules/firestore.rules.test.ts\"",
     "generate:theme": "npx tailwind-preset-mantine ./src/styles/globalTheme.ts -o ./src/styles/theme.css && npx tsx scripts/generate-theme-override.ts"
   },
   "workspaces": [
@@ -55,6 +56,7 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^10.4.0",
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@tailwindcss/postcss": "^4.2.1",
     "@tanstack/react-devtools": "^0.9.0",
     "@tanstack/react-form-devtools": "^0.2.11",
@@ -70,6 +72,7 @@
     "jiti": "^2.6.1",
     "postcss": "^8",
     "tailwindcss": "^4.2.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   },
   "overrides": {
