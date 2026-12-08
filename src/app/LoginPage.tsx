@@ -3,29 +3,14 @@ import { useState } from "react";
 import GoogleIcon from "@/assets/icons/Google.svg";
 import MicrosoftIcon from "@/assets/icons/Microsoft.svg";
 import BackgroundPattern from "@/components/BackgroundPattern";
-import { signInWithGooglePopup } from "@/features/auth/authN";
+import useSignInWithGoogle from "@/features/auth/hooks/useSignInWithGoogle";
+import useSignInWithMicrosoft from "@/features/auth/hooks/useSignInWithMicrosoft";
 import { Image } from "@mantine/core";
-import { signInWithMicrosoftPopup } from "@/features/auth/authN";
 import { MdError } from "react-icons/md";
 
 export default function LoginPage() {
-  const [error, setError] = useState<string>("");
-
-  const signInWithGoogle = async () => {
-    try {
-      await signInWithGooglePopup();
-    } catch {
-      setError("An error occurred while trying to sign in. Please try again.");
-    }
-  };
-
-  const signInWithMicrosoft = async () => {
-    try {
-      await signInWithMicrosoftPopup();
-    } catch {
-      setError("An error occurred while trying to sign in. Please try again.");
-    }
-  };
+  const signInWithGoogleMutation = useSignInWithGoogle();
+  const signInWithMicrosoftMutation = useSignInWithMicrosoft();
 
   return (
     <div className="relative min-h-full w-full flex items-center justify-center bg-primary-300 overflow-hidden">
@@ -43,17 +28,25 @@ export default function LoginPage() {
 
         {/* Google Sign-in Button */}
         <button
-          onClick={signInWithGoogle}
+          onClick={() => signInWithGoogleMutation.mutate()}
           className="flex flex-row justify-around items-center w-5/6 max-w-[344px] bg-white 
                     py-4 px-12 rounded-full shadow-[0_4px_4px_-1px_rgba(0,0,0,0.2)] font-lato text-xl text-gray-600"
         >
           <Image src={GoogleIcon.src} alt="Google" width={32} height={32} />
           Sign in with Google
         </button>
+        {signInWithGoogleMutation.error && (
+          <div className="flex flex-row w-5/6 mt-[14px]">
+            <MdError className="text-error" size={32} />
+            <p className="text-[#D32F2F] text-sm font-lato text-left pl-2">
+              {signInWithGoogleMutation.error.message}
+            </p>
+          </div>
+        )}
 
         {/* Microsoft Sign-in Button */}
         <button
-          onClick={signInWithMicrosoft}
+          onClick={() => signInWithMicrosoftMutation.mutate()}
           className="flex flex-row justify-around items-center w-5/6 max-w-[344px] bg-white 
                     mt-5 py-4 px-12 rounded-full shadow-[0_4px_4px_-1px_rgba(0,0,0,0.2)] font-lato text-xl text-gray-600"
         >
@@ -65,13 +58,11 @@ export default function LoginPage() {
           />
           Sign in with Microsoft
         </button>
-
-        {/* Error Message */}
-        {error && (
+        {signInWithMicrosoftMutation.error && (
           <div className="flex flex-row w-5/6 mt-[14px]">
             <MdError className="text-error" size={32} />
             <p className="text-[#D32F2F] text-sm font-lato text-left pl-2">
-              {error}
+              {signInWithMicrosoftMutation.error.message}
             </p>
           </div>
         )}
