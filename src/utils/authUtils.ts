@@ -1,4 +1,4 @@
-import { AuthContextType } from "@/auth/AuthProvider";
+import { AuthContextType } from "@/features/auth/AuthProvider";
 import { CounselorRole } from "@/types/people/personTypes";
 
 export function getUserRole(auth: AuthContextType): CounselorRole | undefined {

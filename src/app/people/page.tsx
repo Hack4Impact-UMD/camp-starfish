@@ -1,7 +1,7 @@
 "use client";
 
-import RequireAuth from "@/auth/RequireAuth";
-import { useAuth } from "@/auth/useAuth";
+import RequireAuth from "@/features/auth/RequireAuth";
+import { useAuth } from "@/features/auth/useAuth";
 import PeoplePage from "./PeoplePage";
 
 export default function PeopleRoute() {

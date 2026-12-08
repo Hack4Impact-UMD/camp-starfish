@@ -3,7 +3,7 @@ import { beforeUserCreated } from "firebase-functions/v2/identity";
 import { z } from "zod";
 import { adminAuth } from "../config/firebaseAdminConfig";
 import { getPersonDocByEmail, getPersonDocById, deletePersonDoc, updatePersonDoc } from "../data/firestore/people";
-import { CustomClaims } from "@/auth/types/clientAuthTypes";
+import { CustomClaims } from "@/features/auth/types/clientAuthTypes";
 import { isAdmin, isCamper } from "@/types/people/personTypeGuards";
 
 const checkAllowlist = beforeUserCreated(async (event) => {

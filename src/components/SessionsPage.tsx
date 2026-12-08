@@ -19,7 +19,7 @@ import CardGallery from "./CardGallery";
 import LoadingAnimation from "./LoadingAnimation";
 import { useInViewport } from "@mantine/hooks";
 import PageContainer from "@/components/PageContainer";
-import { useAuth } from "@/auth/useAuth";
+import { useAuth } from "@/features/auth/useAuth";
 
 export default function SessionsPage() {
   const [editMode, setEditMode] = useState(false);
@@ -31,14 +31,23 @@ export default function SessionsPage() {
   // STAFF see the sessions they attend, found by their person ID, so there's nothing to load without one
   const isUnlinkedStaff = isStaff && campminderId == null;
 
-  const sessionsQuery = useSessionList({
-    // security rules only let STAFF read sessions they attend, so their query must be limited to those
-    where: isStaff
-      ? [{ fieldPath: "attendeeIds.staff", operation: "array-contains", value: campminderId }]
-      : [],
-    orderBy: [{ fieldPath: "startDate", direction: "desc" }],
-    limit: 10,
-  }, !isUnlinkedStaff);
+  const sessionsQuery = useSessionList(
+    {
+      // security rules only let STAFF read sessions they attend, so their query must be limited to those
+      where: isStaff
+        ? [
+            {
+              fieldPath: "attendeeIds.staff",
+              operation: "array-contains",
+              value: campminderId,
+            },
+          ]
+        : [],
+      orderBy: [{ fieldPath: "startDate", direction: "desc" }],
+      limit: 10,
+    },
+    !isUnlinkedStaff,
+  );
   const sessions = sessionsQuery.data ?? [];
 
   const { ref, inViewport } = useInViewport();
@@ -83,7 +92,8 @@ export default function SessionsPage() {
       </Group>
       {isUnlinkedStaff && (
         <Alert color="blue" title="Account not linked">
-          Your account isn&apos;t linked to a staff record, so no sessions can be shown. Ask an admin to check your account.
+          Your account isn&apos;t linked to a staff record, so no sessions can
+          be shown. Ask an admin to check your account.
         </Alert>
       )}
       {sessions.length > 0 && (

@@ -40,7 +40,7 @@ import { programAreaListQueryOptions } from "@/hooks/programAreas/useProgramArea
 import { useInfiniteQuery } from "@tanstack/react-query";
 import useSetProgramCounselorArea from "@/features/sessions/attendees/hooks/useSetProgramCounselorArea";
 import PageContainer from "@/components/PageContainer";
-import { useAuth } from "@/auth/useAuth";
+import { useAuth } from "@/features/auth/useAuth";
 
 type LargeDirectoryBlockProps = {
   sessionId: string;
@@ -241,9 +241,9 @@ export default function DirectoryTableView({
         },
         {
           accessorFn: (row) =>
-            daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId]?.map(
-              (d) => d.format("YYYY-MM-DD"),
-            ),
+            daysOffScheduleQuery.data?.daysOffByCounselorId[
+              row.attendeeId
+            ]?.map((d) => d.format("YYYY-MM-DD")),
           header: "Days Off",
           cell: (info) => {
             const dates = info.getValue<string[]>();
@@ -288,9 +288,9 @@ export default function DirectoryTableView({
 
         {
           accessorFn: (row) =>
-            daysOffScheduleQuery.data?.daysOffByCounselorId[row.attendeeId]?.map(
-              (d) => d.format("YYYY-MM-DD"),
-            ),
+            daysOffScheduleQuery.data?.daysOffByCounselorId[
+              row.attendeeId
+            ]?.map((d) => d.format("YYYY-MM-DD")),
           header: "Days Off",
           cell: (info) => {
             const dates = info.getValue<string[]>();
@@ -365,7 +365,9 @@ export default function DirectoryTableView({
                 <MdPersonAdd size={30} />
               </Tooltip>
             </ActionIcon>
-          ) : <div></div>}
+          ) : (
+            <div></div>
+          )}
         </div>
 
         <Container size="90%">
