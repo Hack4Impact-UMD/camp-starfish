@@ -1,14 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import darkBgLogo from "../assets/logos/darkBgLogo.png";
 import { MdLogout } from "react-icons/md";
 import { useAuth } from "@/features/auth/useAuth";
-import { signOut } from "@/features/auth/authN";
+import useSignOut from "@/features/auth/hooks/useSignOut";
 import { Role } from "@/types/people/personTypes";
 import { Anchor, Button, Image, Text } from "@mantine/core";
-import { useRouter } from "next/navigation";
-import useNotifications from "@/features/notifications/useNotifications";
 
 const navbarLinks: { name: string; href: string; roles: Role[] }[] = [
   { name: "Sessions", href: "/sessions", roles: ["STAFF", "ADMIN"] },
@@ -22,22 +20,8 @@ const navbarLinks: { name: string; href: string; roles: Role[] }[] = [
 const Navbar: React.FC = () => {
   const auth = useAuth();
   const role = auth.role;
-  const router = useRouter();
-  const notifications = useNotifications();
-  const [signingOut, setSigningOut] = useState(false);
 
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      // AuthProvider clears cached data when the user changes
-      await signOut();
-      router.push("/");
-    } catch {
-      notifications.error("Failed to sign out. Please try again.");
-    } finally {
-      setSigningOut(false);
-    }
-  };
+  const signOutMutation = useSignOut();
 
   return (
     <nav className="w-full h-full bg-blue-8 pl-32 pr-6 flex items-center justify-between gap-20">
@@ -79,8 +63,8 @@ const Navbar: React.FC = () => {
           variant="outline"
           color="white"
           leftSection={<MdLogout />}
-          onClick={handleSignOut}
-          loading={signingOut}
+          onClick={() => signOutMutation.mutate()}
+          loading={signOutMutation.isPending}
         >
           SIGN OUT
         </Button>
