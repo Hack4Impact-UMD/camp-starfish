@@ -1,8 +1,8 @@
 "use client";
 
 import SessionsPage from "@/components/SessionsPage";
-import RequireAuth from "@/auth/RequireAuth";
-import { useAuth } from "@/auth/useAuth";
+import RequireAuth from "@/features/auth/RequireAuth";
+import { useAuth } from "@/features/auth/useAuth";
 
 export default function Page() {
   const { role } = useAuth();
@@ -11,8 +11,7 @@ export default function Page() {
     <RequireAuth
       authCases={[
         {
-          authFn: () =>
-            !!role,
+          authFn: () => !!role,
           component: <SessionsPage />,
         },
       ]}

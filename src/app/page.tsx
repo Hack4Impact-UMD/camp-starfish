@@ -1,9 +1,9 @@
 "use client";
 
-import RequireAuth from "@/auth/RequireAuth";
+import RequireAuth from "@/features/auth/RequireAuth";
 import LoginPage from "./LoginPage";
 import CounselorHomePage from "./CounselorHomePage";
-import { useAuth } from "@/auth/useAuth";
+import { useAuth } from "@/features/auth/useAuth";
 import { Role } from "@/types/people/personTypes";
 
 export default function HomePage() {
@@ -18,8 +18,7 @@ export default function HomePage() {
           component: <LoginPage />,
         },
         {
-          authFn: () =>
-            role === "ADMIN" || role === "STAFF",
+          authFn: () => role === "ADMIN" || role === "STAFF",
           component: <CounselorHomePage />,
         },
       ]}

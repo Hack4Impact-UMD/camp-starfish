@@ -3,8 +3,8 @@
 import React, { useState } from "react";
 import darkBgLogo from "../assets/logos/darkBgLogo.png";
 import { MdLogout } from "react-icons/md";
-import { useAuth } from "@/auth/useAuth";
-import { signOut } from "@/auth/authN";
+import { useAuth } from "@/features/auth/useAuth";
+import { signOut } from "@/features/auth/authN";
 import { Role } from "@/types/people/personTypes";
 import { Anchor, Button, Image, Text } from "@mantine/core";
 import { useRouter } from "next/navigation";
@@ -60,7 +60,11 @@ const Navbar: React.FC = () => {
           {navbarLinks
             .filter((item) => role && item.roles.includes(role))
             .map((item, index) => (
-              <Anchor key={index} href={item.href} className="cursor-pointer decoration-white">
+              <Anchor
+                key={index}
+                href={item.href}
+                className="cursor-pointer decoration-white"
+              >
                 <Text className="cursor-pointer font-Lato font-bold text-white">
                   {item.name}
                 </Text>
@@ -80,7 +84,9 @@ const Navbar: React.FC = () => {
         >
           SIGN OUT
         </Button>
-      ) : <div></div>}
+      ) : (
+        <div></div>
+      )}
     </nav>
   );
 };

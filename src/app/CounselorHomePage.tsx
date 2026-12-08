@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth } from "@/auth/useAuth";
+import { useAuth } from "@/features/auth/useAuth";
 import GalleryCardOne from "../components/GalleryCardOne";
 
 export default function CounselorHomePage() {
@@ -15,14 +15,14 @@ export default function CounselorHomePage() {
       </div>
 
       <div className="flex flex-wrap justify-center items-center gap-[84px]">
-        <GalleryCardOne 
-          title="SESSIONS" 
-          href="/sessions" 
+        <GalleryCardOne
+          title="SESSIONS"
+          href="/sessions"
           description="Use the activity scheduler to organize campers and staff"
         />
-        <GalleryCardOne 
+        <GalleryCardOne
           title="PEOPLE"
-          href="/people" 
+          href="/people"
           description="Create and manage person profiles"
         />
       </div>
