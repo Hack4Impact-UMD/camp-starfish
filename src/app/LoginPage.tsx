@@ -20,7 +20,7 @@ export default function LoginPage() {
   const signInWithMicrosoftMutation = useSignInWithMicrosoft();
 
   return (
-    <div className="relative min-h-full w-full flex items-center justify-center bg-primary-300 overflow-hidden">
+    <div className="relative w-full grow flex items-center justify-center bg-primary-300 overflow-hidden">
       <BackgroundPattern fill="#FFFFFF" opacity={0.07} />
       <div className="bg-[#F1F1F1] m-5 py-8 px-5 rounded-2xl w-5/6 max-w-100 min-h-75 flex flex-col items-center text-center shadow-lg gap-md z-1">
         <Title order={1} classNames={{ root: "uppercase" }}>
