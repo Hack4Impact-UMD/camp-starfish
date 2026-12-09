@@ -7,7 +7,7 @@ const ButtonThemeExtension = Button.extend({
   },
   classNames: () => {
     return {
-      root: 'uppercase font-bold'
+      root: 'uppercase font-bold font-Lato'
     }
   }
 })
