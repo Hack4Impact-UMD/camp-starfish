@@ -7,7 +7,7 @@ export default function useSignOut() {
   const router = useRouter();
   const notifications = useNotifications();
   return useMutation({
-    mutationFn: auth.signOut,
+    mutationFn: async () => auth.signOut(),
     onSuccess: () => router.push('/'),
     onError: () => notifications.error("Failed to sign out. Please try again.")
   })
