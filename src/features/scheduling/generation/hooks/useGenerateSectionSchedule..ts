@@ -50,7 +50,9 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
         attendees: (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs),
         bunkActivityPreferences: await client.ensureQueryData(getUseActivityPreferencesOptions(req)),
         bunks: (await client.ensureInfiniteQueryData(getUseBunkListOptions(sessionId))).pages.flatMap(page => page.docs),
-        currentSchedule: baseline as BunkJamboreeSectionSchedule
+        currentSchedule: baseline as BunkJamboreeSectionSchedule,
+        daysOffSchedule: await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId)),
+        section
       });
       break;
     case "NON-BUNK-JAMBO":
@@ -58,6 +60,8 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
         attendees: (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs),
         currentSchedule: baseline as NonBunkJamboreeSectionSchedule,
         sectionActivityPreferences: await client.ensureQueryData(getUseActivityPreferencesOptions(req)),
+        daysOffSchedule: await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId)),
+        section
       });
       break;
   }

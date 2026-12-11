@@ -1,12 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
-import { deleteSessionDoc } from "@/data/firestore/sessions";
+import { httpsCallable } from "firebase/functions";
+import { functions } from "@/config/firebase";
 
 interface DeleteSessionRequest {
   sessionId: string;
 }
 
+/** Deleting the session doc alone would leave its subcollections behind, so a Cloud Function deletes everything under it. */
 async function deleteSession(req: DeleteSessionRequest) {
-  await deleteSessionDoc(req.sessionId);
+  await httpsCallable(functions, "deleteSession")({ sessionId: req.sessionId });
 }
 
 export function useDeleteSession() {

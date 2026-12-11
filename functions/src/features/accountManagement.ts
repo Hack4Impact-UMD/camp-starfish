@@ -36,8 +36,12 @@ const checkAllowlist = beforeUserCreated(async (event) => {
         }) satisfies CustomClaims
     }
   } catch (error: unknown) {
+    // Errors thrown on purpose above already have the right code and message
+    if (error instanceof HttpsError) {
+      throw error;
+    }
     if (error instanceof Error) {
-      if (error.message === "No user with email found") {
+      if (error.message === "No person with email found") {
         throw new HttpsError("permission-denied", "User does not exist");
       }
       throw new HttpsError("unknown", error.message);
@@ -74,13 +78,18 @@ const deletePerson = onCall(async (req: CallableRequest<unknown>) => {
   let person;
   try {
     person = await getPersonDocById(personId);
-    if (isAdmin(person) && person.isSuperAdmin) {
-      throw new HttpsError("failed-precondition", "Super admin account cannot be deleted.");
-    } else if (isCamper(person)) {
-      return await deletePersonDoc(personId);
-    }
   } catch {
     throw new HttpsError("not-found", "User not found.");
+  }
+
+  if (isAdmin(person) && person.isSuperAdmin) {
+    throw new HttpsError("failed-precondition", "Super admin account cannot be deleted.");
+  } else if (isCamper(person)) {
+    try {
+      return await deletePersonDoc(personId);
+    } catch {
+      throw new HttpsError("internal", "Failed to delete the user record.");
+    }
   }
 
   // Revoke access first: delete the Auth account if one exists for this email. Some users may have no Auth account, which is fine.

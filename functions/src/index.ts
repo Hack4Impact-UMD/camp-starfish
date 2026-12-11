@@ -4,6 +4,7 @@ import { googleAppsScriptCloudFunctions } from "./features/googleAppsScript";
 import { personDirectoryCloudFunctions } from "./features/personDirectory";
 import { processCamperCsv, processCounselorCsv } from "./features/personCsvProcessing";
 import { createAttendees } from "./features/sessions/attendeeManagement";
+import { deleteSession } from "./features/sessions/sessionManagement";
 
 module.exports = {
   ...accountManagementCloudFunctions,
@@ -12,5 +13,6 @@ module.exports = {
   ...personDirectoryCloudFunctions,
   processCamperCsv,
   processCounselorCsv,
-  createAttendees
+  createAttendees,
+  deleteSession
 }

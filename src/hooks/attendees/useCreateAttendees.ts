@@ -9,6 +9,9 @@ export async function createAttendees(req: CreateAttendeesRequest) {
 
 export default function useCreateAttendees() {
   return useMutation({
-    mutationFn: async (req: CreateAttendeesRequest) => createAttendees(req)
+    mutationFn: async (req: CreateAttendeesRequest) => createAttendees(req),
+    // Refetch the session (its attendee IDs) and everything under it: attendees, bunks, preferences, days off
+    onSuccess: (_data, { sessionId }, _result, { client }) =>
+      client.invalidateQueries({ queryKey: ['sessions', sessionId] }),
   })
 }

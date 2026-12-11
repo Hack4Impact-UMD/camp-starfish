@@ -14,7 +14,8 @@ import { isBundleSectionSchedule } from "@/types/scheduling/schedulingTypeGuards
 
 interface DaySchedulePDFProps {
   schedule: SectionSchedule;
-  freeplay: Freeplay;
+  /** null when no freeplay has been made for the day */
+  freeplay: Freeplay | null;
   campers: CamperAttendee[];
   staff: StaffAttendee[];
   admins: AdminAttendee[];

@@ -18,8 +18,10 @@ service cloud.firestore {
       return isStaff() || isAdmin();
     }
 
+    // Kept in sync with /people by Cloud Functions (Admin SDK), so clients only read it
     match /personDirectory/{pageId} {
-      allow read, write: if isStaffOrAdmin();
+      allow read: if isStaffOrAdmin();
+      allow write: if false;
     }
 
     // The signed-in user's person ID (set as a custom claim when the account is created)

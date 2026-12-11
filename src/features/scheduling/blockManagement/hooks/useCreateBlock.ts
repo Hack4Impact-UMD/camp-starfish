@@ -24,7 +24,7 @@ async function createBlock(req: CreateBlockRequest) {
   const valResult = CreateBlockRequestSchema.parse(req);
   const { sessionId, sectionId, startTime, endTime } = valResult;
   const blockId = uuidv4();
-  await runTransaction(db, async (tx: Transaction) => {
+  return runTransaction(db, async (tx: Transaction) => {
     const session = await getSessionDoc(sessionId, tx);
     const sectionScheduleUpdate = updateSectionScheduleDoc(sessionId, sectionId, {
       [`blocks.${blockId}`]: {
