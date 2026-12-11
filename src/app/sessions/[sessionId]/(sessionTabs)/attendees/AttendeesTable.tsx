@@ -21,7 +21,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
-import { DirectoryTableCell } from "./DirectoryTableCell";
+import { AttendeesTableCell } from "./AttendeesTableCell";
 import moment from "moment";
 import {
   getCoreRowModel,
@@ -42,12 +42,12 @@ import useSetProgramCounselorArea from "@/features/sessions/attendees/hooks/useS
 import PageContainer from "@/components/PageContainer";
 import { useAuth } from "@/features/auth/useAuth";
 
-type LargeDirectoryBlockProps = {
+type AttendeesTableProps = {
   sessionId: string;
 };
-export default function DirectoryTableView({
+export default function AttendeesTable({
   sessionId,
-}: LargeDirectoryBlockProps) {
+}: AttendeesTableProps) {
   const { data: attendeeData, isLoading, isError } = useAttendeeList(sessionId);
   const daysOffScheduleQuery = useDaysOffSchedule(sessionId);
   const sessionQuery = useSession(sessionId);
@@ -114,7 +114,7 @@ export default function DirectoryTableView({
 
   const columns = useMemo<ColumnDef<Attendee>[]>(() => {
     const render = (v: unknown) => (
-      <DirectoryTableCell data={v != null ? String(v) : "N/A"} />
+      <AttendeesTableCell data={v != null ? String(v) : "N/A"} />
     );
 
     const renderIdListAsNames = (ids: number[]) => {
@@ -354,8 +354,7 @@ export default function DirectoryTableView({
     <PageContainer>
       <div className="border border-black bg-[#F7F7F7] w-full py-5">
         <div className="flex flex-row justify-between px-sm">
-          <div></div>
-          <Title order={3}>DIRECTORY</Title>
+          <Title order={3} classNames={{ root: 'uppercase' }}>Attendees</Title>
           {canEdit ? (
             <ActionIcon
               color="aqua"
