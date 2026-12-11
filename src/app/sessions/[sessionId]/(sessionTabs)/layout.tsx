@@ -2,15 +2,22 @@
 
 import useSession from "@/hooks/sessions/useSession";
 import LoadingPage from "@/app/loading";
-import SessionPage from "./SessionPage";
+import SessionLayout from "./SessionLayout";
 import { useParams } from "next/navigation";
 import { Params } from "next/dist/server/request/params";
+import React from "react";
 
 interface SessionRouteParams extends Params {
   sessionId: string;
 }
 
-export default function SessionRoute() {
+interface SessionRouteProps {
+  children: React.ReactNode;
+}
+
+export default function SessionRoute(props: SessionRouteProps) {
+  const { children } = props;
+
   const { sessionId } = useParams<SessionRouteParams>();
   const { data: session, status } = useSession(sessionId);
 
@@ -20,6 +27,6 @@ export default function SessionRoute() {
     case "error":
       return <p>Error loading session data</p>;
     case "success":
-      return <SessionPage session={session} />;
+      return <SessionLayout session={session}>{children}</SessionLayout>;
   }
 }

@@ -1,16 +1,15 @@
 import { Session } from "@/types/sessions/sessionTypes";
 import { Flex, Title, Text } from "@mantine/core";
 import moment from "moment";
-import SessionCalendar from "./SessionCalendar";
-import { SmallDirectoryBlock } from "@/components/SmallDirectoryBlock";
 import PageContainer from "@/components/PageContainer";
 
-interface SessionPageProps {
+interface SessionLayoutProps {
   session: Session;
+  children: React.ReactNode;
 }
 
-export default function SessionPage(props: SessionPageProps) {
-  const { session } = props;
+export default function SessionLayout(props: SessionLayoutProps) {
+  const { session, children } = props;
 
   const sessionStartDate = moment(session.startDate);
   const sessionEndDate = moment(session.endDate);
@@ -32,8 +31,7 @@ export default function SessionPage(props: SessionPageProps) {
         </Text>
       </Flex>
       <div className="flex flex-row w-full gap-lg">
-        <SessionCalendar sessionId={session.id} />
-        <SmallDirectoryBlock sessionId={session.id} />
+        {children}
       </div>
     </PageContainer>
   );
