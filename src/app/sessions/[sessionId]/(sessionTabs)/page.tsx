@@ -1,5 +1,10 @@
-'use client';
+import { redirect } from "next/navigation";
 
-export default function SessionPage() {
-  return <></>
+interface SessionRouteParams {
+  sessionId: string;
+}
+
+export default async function SessionPage({ params }: { params: Promise<SessionRouteParams> }) {
+  const { sessionId } = await params;
+  redirect(`/sessions/${sessionId}/schedule`);
 }
