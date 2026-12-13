@@ -29,7 +29,7 @@ async function createSection(req: CreateSectionRequest) {
   }
 
   const sectionScheduleDoc = getEmptySectionScheduleDoc(rest.type);
-  const activityPreferencesDoc = getEmptyActivityPreferencesDoc();
+  const activityPreferencesDoc = getEmptyActivityPreferencesDoc(rest.type);
   await runTransaction(db, async (transaction: Transaction) => {
     const sectionId = await createSectionDoc(sessionId, {
       name: rest.name,

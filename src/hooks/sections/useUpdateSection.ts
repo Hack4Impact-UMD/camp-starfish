@@ -49,7 +49,7 @@ async function updateSection(req: UpdateSectionRequest) {
         publishedAt: null
       }
       const sectionScheduleDoc = getEmptySectionScheduleDoc(updates.type);
-      const activityPreferencesDoc = getEmptyActivityPreferencesDoc();
+      const activityPreferencesDoc = getEmptyActivityPreferencesDoc(updates.type);
       await runTransaction(db, async (transaction: Transaction) => {
         await Promise.all([
           updateSectionDoc(sessionId, sectionId, sectionUpdates, transaction),

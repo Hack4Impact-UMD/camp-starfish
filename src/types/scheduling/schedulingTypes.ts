@@ -70,6 +70,7 @@ export interface BunkActivityAssignments {
 export type ActivityAssignments = IndividualActivityAssignments | BunkActivityAssignments;
 
 export type ActivityPreferences = {
+  type: SchedulingSectionType
   sessionId: string;
   sectionId: string;
   blocks: Record<UUIDV4, BlockActivityPreferences>;

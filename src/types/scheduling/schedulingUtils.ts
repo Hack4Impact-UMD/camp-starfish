@@ -35,8 +35,9 @@ export function getEmptySectionScheduleDoc(type: SchedulingSectionType): Section
   }
 }
 
-export function getEmptyActivityPreferencesDoc(): ActivityPreferencesDoc {
+export function getEmptyActivityPreferencesDoc(type: SchedulingSectionType): ActivityPreferencesDoc {
   return {
+    type,
     blocks: {}
   }
 }
