@@ -77,5 +77,5 @@ export type ActivityPreferences = {
 };
 
 export interface BlockActivityPreferences {
-  [camperId: number]: { [activityId: string]: number; };
+  [camperId: number]: { [activityId: UUIDV4]: number; };
 }

@@ -67,12 +67,12 @@ export function generateNonBunkJamboreeSchedule(req: GenerateNonBunkJamboreeSche
     const maxCampersPerActivity = Math.ceil(sortedCampers.length / Object.values(block.activities).length);
     for (const camper of sortedCampers) {
       const camperPrefs = sectionActivityPreferences.blocks[blockId][camper.attendeeId];
-      let eligibleActivities = Object.values(block.activities).filter((activity) => activity.camperIds.length < maxCampersPerActivity && canBeAssignedToIndividualActivityAssignments(camper, activity));
+      let eligibleActivities = objectEntries(block.activities).filter(([_activityId, activity]) => activity.camperIds.length < maxCampersPerActivity && canBeAssignedToIndividualActivityAssignments(camper, activity));
       if (eligibleActivities.length === 0) {
-        eligibleActivities = Object.values(block.activities);
+        eligibleActivities = objectEntries(block.activities);
       }
-      const chosenActivity = eligibleActivities.sort((a, b) => camperPrefs[a.name] - camperPrefs[b.name])[0];
-      chosenActivity.camperIds.push(camper.attendeeId);
+      const chosenActivity = eligibleActivities.sort(([activityIdA, _activityA], [activityIdB, _activityB]) => camperPrefs[activityIdA] - camperPrefs[activityIdB])[0];
+      chosenActivity[1].camperIds.push(camper.attendeeId);
     }
   }
 

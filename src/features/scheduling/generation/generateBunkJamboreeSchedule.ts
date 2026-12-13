@@ -74,12 +74,12 @@ export function generateBunkJamboreeSchedule(req: GenerateBunkJamboreeScheduleRe
     for (const bunk of shuffledBunks) {
       const bunkMembersById = toRecord([...bunk.camperIds.map((camperId: number) => campersById[camperId]), ...bunk.counselorIds.map((counselorId: number) => staffById[counselorId])], (bunkMember: CamperAttendee | StaffAttendee) => bunkMember.attendeeId);
       const bunkPrefs = bunkActivityPreferences.blocks[blockId][bunk.bunkNum];
-      let eligibleActivities = Object.values(block.activities).filter((activity) => activity.bunkNums.length < maxBunksPerActivity && canBeAssignedToBunkAssignments(bunk, activity, bunksByBunkNum, bunkMembersById));
+      let eligibleActivities = objectEntries(block.activities).filter(([activityId, activity]) => activity.bunkNums.length < maxBunksPerActivity && canBeAssignedToBunkAssignments(bunk, activity, bunksByBunkNum, bunkMembersById));
       if (eligibleActivities.length === 0) {
-        eligibleActivities = Object.values(block.activities);
+        eligibleActivities = objectEntries(block.activities);
       }
-      const chosenActivity = eligibleActivities.sort((a, b) => bunkPrefs[a.name] - bunkPrefs[b.name])[0];
-      chosenActivity.bunkNums.push(bunk.bunkNum);
+      const chosenActivity = eligibleActivities.sort(([activityIdA, _activityA], [activityIdB, _activityB]) => bunkPrefs[activityIdA] - bunkPrefs[activityIdB])[0];
+      chosenActivity[1].bunkNums.push(bunk.bunkNum);
     }
   }
 
