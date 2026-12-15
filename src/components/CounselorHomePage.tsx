@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@/features/auth/useAuth";
-import GalleryCardOne from "../components/GalleryCardOne";
+import GalleryCardOne from "./GalleryCardOne";
 
 export default function CounselorHomePage() {
   const auth = useAuth();

@@ -2,7 +2,7 @@
 
 import useSession from "@/hooks/sessions/useSession";
 import LoadingPage from "@/app/loading";
-import SessionLayout from "./SessionLayout";
+import SessionLayout from "../../../../components/SessionLayout";
 import { useParams } from "next/navigation";
 import { Params } from "next/dist/server/request/params";
 import React from "react";

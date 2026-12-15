@@ -1,6 +1,6 @@
 "use client";
 
-import AttendeesTable from "./AttendeesTable";
+import AttendeesTable from "@/features/sessions/attendees/components/AttendeesTable/AttendeesTable";
 import { useParams } from "next/navigation";
 import { Params } from "next/dist/server/request/params";
 

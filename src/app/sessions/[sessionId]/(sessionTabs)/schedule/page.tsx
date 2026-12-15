@@ -2,7 +2,7 @@
 
 import { Params } from "next/dist/server/request/params";
 import { useParams } from "next/navigation";
-import SessionCalendar from "./SessionCalendar";
+import SessionCalendar from "../../../../../features/sessions/sections/components/SessionCalendar";
 
 interface SessionRouteParams extends Params {
   sessionId: string;
