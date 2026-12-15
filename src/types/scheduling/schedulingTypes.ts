@@ -69,13 +69,18 @@ export interface BunkActivityAssignments {
 }
 export type ActivityAssignments = IndividualActivityAssignments | BunkActivityAssignments;
 
-export type ActivityPreferences = {
+export interface AssigneeActivityPreferences { [activityId: UUIDV4]: number; };
+
+export interface IndividualBlockActivityPreferences { [camperId: number]: AssigneeActivityPreferences; }
+export interface BunkBlockActivityPreferences { [bunkId: UUIDV4]: AssigneeActivityPreferences; }
+export type BlockActivityPreferences = IndividualBlockActivityPreferences | BunkBlockActivityPreferences;
+
+export type BaseActivityPreferences = {
   type: SchedulingSectionType
   sessionId: string;
   sectionId: string;
   blocks: Record<UUIDV4, BlockActivityPreferences>;
 };
-
-export interface BlockActivityPreferences {
-  [camperId: number]: { [activityId: UUIDV4]: number; };
-}
+export interface IndividualActivityPreferences extends BaseActivityPreferences { type: "BUNDLE" | "NON-BUNK-JAMBO"; blocks: Record<UUIDV4, IndividualBlockActivityPreferences>; };
+export interface BunkActivityPreferences extends BaseActivityPreferences { type: "BUNK-JAMBO"; blocks: Record<UUIDV4, IndividualBlockActivityPreferences>; };
+export type ActivityPreferences = IndividualActivityPreferences | BunkActivityPreferences;
