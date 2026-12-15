@@ -4,12 +4,15 @@ import { getSectionScheduleDoc, updateSectionScheduleDoc } from "@/data/firestor
 import { isBundleSectionSchedule, isBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypeGuards";
 import { BundleActivityWithAssignments, BunkJamboreeActivityWithAssignments, NonBunkJamboreeActivityWithAssignments } from "@/types/scheduling/schedulingTypes";
 import { AGE_GROUPS } from "@/types/sessions/sessionTypes";
-import { UUIDV4Schema } from "@/types/utils/idTypes";
+import { UUIDV4, UUIDV4Schema } from "@/types/utils/idTypes";
 import { useMutation } from "@tanstack/react-query";
 import { runTransaction, Transaction, UpdateData } from "firebase/firestore";
 import { uuidv4 } from "@/types/utils/idTypes";
 import z from "zod";
-import { SectionScheduleDoc } from "@/data/firestore/types/documents";
+import { ActivityPreferencesDoc, SectionScheduleDoc } from "@/data/firestore/types/documents";
+import { updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
+import { getSessionDoc } from "@/data/firestore/sessions";
+import { camperIds } from "@/types/sessions/sessionUtils";
 
 export const CreateJamboreeActivityRequestSchema = z.strictObject({
   sessionId: z.uuid(),
@@ -36,8 +39,17 @@ export type CreateBundleActivityRequest = z.infer<typeof CreateBundleActivityReq
 export const CreateActivityRequestSchema = z.union([CreateJamboreeActivityRequestSchema, CreateBundleActivityRequestSchema]);
 export type CreateActivityRequest = z.infer<typeof CreateActivityRequestSchema>;
 
+type ActivityIdentifier = {
+  sessionId: string;
+  sectionId: string;
+  blockId: UUIDV4;
+  activityId: UUIDV4;
+}
+
 async function createActivity(req: CreateActivityRequest) {
+  const activityId = uuidv4();
   await runTransaction(db, async (transaction: Transaction) => {
+    const session = await getSessionDoc(req.sessionId, transaction);
     const sectionSchedule = await getSectionScheduleDoc(req.sessionId, req.sectionId, transaction);
     if (isBundleSectionSchedule(sectionSchedule)) {
       const inputValidationResult = CreateBundleActivityRequestSchema.safeParse(req);
@@ -53,13 +65,14 @@ async function createActivity(req: CreateActivityRequest) {
         throw new Error("Program area does not exist");
       }
       await updateSectionScheduleDoc(sessionId, sectionId, {
-        [`blocks.${blockId}.activities.${uuidv4()}`]: {
+        [`blocks.${blockId}.activities.${activityId}`]: {
           camperIds: [],
           staffIds: [],
           adminIds: [],
           ...rest,
         } satisfies BundleActivityWithAssignments
       } as unknown as UpdateData<SectionScheduleDoc>, transaction);
+      addActivityToActivityPreferencesDoc({ sessionId, sectionId, blockId, activityId }, camperIds(session, req.ageGroup), transaction);
     } else {
       const inputValidationResult = CreateJamboreeActivityRequestSchema.safeParse(req);
       if (!inputValidationResult.success) {
@@ -81,8 +94,17 @@ async function createActivity(req: CreateActivityRequest) {
           ...rest
         } satisfies NonBunkJamboreeActivityWithAssignments
       } as unknown as UpdateData<SectionScheduleDoc>, transaction);
+      addActivityToActivityPreferencesDoc({ sessionId, sectionId, blockId, activityId }, camperIds(session), transaction);
     }
   })
+}
+
+async function addActivityToActivityPreferencesDoc(ids: ActivityIdentifier, camperIds: number[], transaction: Transaction) {
+  const { sessionId, sectionId, blockId, activityId } = ids;
+  const activityPrefUpdates: UpdateData<ActivityPreferencesDoc> = {};
+  // @ts-expect-error - TypeScript issue
+  camperIds.forEach(camperId => activityPrefUpdates[`blocks.${blockId}.${camperId}.${activityId}`] = Infinity)
+  await updateActivityPreferencesDoc(sessionId, sectionId, activityPrefUpdates, transaction);
 }
 
 export default function useCreateActivity() {

@@ -1,4 +1,4 @@
-import { SectionType, Session } from "./sessionTypes";
+import { AgeGroup, SectionType, Session } from "./sessionTypes";
 import moment from "moment";
 
 export function getDayNumOfSession(date: string, session: Session) {
@@ -23,11 +23,13 @@ export function attendeeIds(session: Session) {
   ]
 }
 
-export function camperIds(session: Session) {
-  return [
-    ...session.attendeeIds.campers.NAV,
-    ...session.attendeeIds.campers.OCP
-  ]
+export function camperIds(session: Session, ageGroup?: AgeGroup) {
+  switch (ageGroup) {
+    case "NAV": return session.attendeeIds.campers.NAV;
+    case "OCP": return session.attendeeIds.campers.OCP;
+    default: return [...session.attendeeIds.campers.NAV, ...session.attendeeIds.campers.OCP
+    ]
+  }
 }
 
 export function emptyAttendeeIds(): Session['attendeeIds'] {
