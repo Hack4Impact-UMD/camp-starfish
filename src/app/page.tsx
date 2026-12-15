@@ -1,8 +1,8 @@
 "use client";
 
 import RequireAuth from "@/features/auth/RequireAuth";
-import LoginPage from "./LoginPage";
-import CounselorHomePage from "./CounselorHomePage";
+import LoginPage from "../components/LoginPage";
+import CounselorHomePage from "../components/CounselorHomePage";
 import { useAuth } from "@/features/auth/useAuth";
 import { Role } from "@/types/people/personTypes";
 
