@@ -10,5 +10,6 @@ interface SessionRouteParams extends Params {
 
 export default function SessionPage() {
   const { sessionId } = useParams<SessionRouteParams>();
+  if (!sessionId) return <></>
   return <SessionCalendar sessionId={sessionId} />
 }
