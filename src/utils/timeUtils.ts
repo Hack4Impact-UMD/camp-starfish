@@ -23,4 +23,4 @@ export function isTimeOnlyMoment(moment: Moment): moment is TimeOnlyMoment {
   return TimeOnlyMomentSchema.safeParse(moment).success;
 }
 
-export const hoursMinutesRegex = /([01]\d|2[0-3]):[0-5]\d/;
+export const hoursMinutesRegex = /^([01]\d|2[0-3]):[0-5]\d$/;

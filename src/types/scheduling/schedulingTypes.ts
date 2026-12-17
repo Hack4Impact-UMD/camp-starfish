@@ -75,6 +75,11 @@ export type ActivityPreferences = {
   blocks: Record<UUIDV4, BlockActivityPreferences>;
 };
 
+/**
+ * Preference rank (lower = more wanted) per preference owner, by activity.
+ * Owners are camper IDs, or bunk numbers for bunk jamboree sections.
+ * Activities are keyed by program area ID in bundle sections and by activity name in jamboree sections.
+ */
 export interface BlockActivityPreferences {
-  [camperId: number]: { [activityId: string]: number; };
+  [camperIdOrBunkNum: number]: { [programAreaIdOrActivityName: string]: number; };
 }

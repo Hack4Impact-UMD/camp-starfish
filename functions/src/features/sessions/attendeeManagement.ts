@@ -17,6 +17,8 @@ import { updateDaysOffScheduleDoc } from "../../data/firestore/daysOffSchedules"
 import { objectKeys, objectValues } from "@/utils/types/typeUtils";
 import { Session } from "@/types/sessions/sessionTypes";
 import { hasAttendee } from "@/types/sessions/sessionUtils";
+import { batchGetBunkDocsIfExist, setBunkDoc } from "../../data/firestore/bunks";
+import { BunkDoc } from "@/data/firestore/types/documents";
 
 export const createAttendees = onCall(async (req) => {
   if (!req.auth || !req.auth.token.role) {
@@ -45,16 +47,24 @@ export const createAttendees = onCall(async (req) => {
 
     const sectionData: { activityPreferences: ActivityPreferences, sectionSchedule: SectionSchedule }[] = [];
     for (const activityPrefs of activityPreferences) {
-      sectionData.push({
-        activityPreferences: activityPrefs,
-        sectionSchedule: sectionSchedules.find(sectionSchedule => sectionSchedule.sectionId === activityPrefs.sectionId) as SectionSchedule
-      })
+      const sectionSchedule = sectionSchedules.find(sectionSchedule => sectionSchedule.sectionId === activityPrefs.sectionId);
+      // Preferences without a schedule (e.g. left over from an old section) have nothing to add attendees to
+      if (!sectionSchedule) continue;
+      sectionData.push({ activityPreferences: activityPrefs, sectionSchedule });
     }
 
     const peopleById = toRecord(people, person => person.id);
-    const acceptedAttendees = attendees.filter(attendee => attendee.attendeeId in peopleById && peopleById[attendee.attendeeId].role === attendee.role && !hasAttendee(session, attendee.attendeeId));
+    const seenAttendeeIds = new Set<number>();
+    const acceptedAttendees = attendees.filter(attendee => attendee.attendeeId in peopleById && peopleById[attendee.attendeeId].role === attendee.role && !hasAttendee(session, attendee.attendeeId) && !seenAttendeeIds.has(attendee.attendeeId) && !!seenAttendeeIds.add(attendee.attendeeId));
+    if (acceptedAttendees.length === 0) return;
+
+    // Read the bunks being added to before any write (transactions need all reads first)
+    const bunkAttendees = acceptedAttendees.filter(att => att.role === "CAMPER" || att.role === "STAFF");
+    const bunkNums = uniqueArray(bunkAttendees.map(att => att.bunk));
+    const existingBunks = await batchGetBunkDocsIfExist(sessionId, bunkNums, transaction);
 
     await Promise.all([
+      ...addAttendeesToBunks(bunkAttendees, bunkNums, existingBunks, sessionId, transaction),
       ...createAttendeeDocs(acceptedAttendees, peopleById, sessionId, transaction),
       ...addAttendeesToActivityPreferences(sectionData, acceptedAttendees.filter(att => att.role === "CAMPER" || att.role === "STAFF"), sessionId, transaction),
       updateSessionDocWithAttendeeIds(acceptedAttendees, sessionId, transaction),
@@ -112,24 +122,44 @@ function createAttendeeDocs(attendeeRequests: CreateAttendeeRequest[], peopleByI
   });
 }
 
+function addAttendeesToBunks(attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[], bunkNums: number[], existingBunks: (BunkDoc | undefined)[], sessionId: string, transaction: Transaction) {
+  return bunkNums.map((bunkNum, i) => {
+    const existingBunk = existingBunks[i];
+    const bunkAttendees = attendeeRequests.filter(att => att.bunk === bunkNum);
+    const newCounselors = bunkAttendees.filter(att => att.role === "STAFF");
+    const newLeadCounselor = newCounselors.find(att => att.isLeadBunkCounselor);
+    return setBunkDoc(sessionId, bunkNum, {
+      // 0 means the bunk has no lead counselor yet
+      leadCounselorId: newLeadCounselor?.attendeeId ?? existingBunk?.leadCounselorId ?? 0,
+      counselorIds: uniqueArray([...(existingBunk?.counselorIds ?? []), ...newCounselors.map(att => att.attendeeId)]),
+      camperIds: uniqueArray([...(existingBunk?.camperIds ?? []), ...bunkAttendees.filter(att => att.role === "CAMPER").map(att => att.attendeeId)]),
+    }, transaction);
+  });
+}
+
+// Written as one map per camper or bunk so activity names containing "." stay literal keys instead of nested field paths
+function defaultActivityPreferences(activityKeys: string[]): { [activityKey: string]: number } {
+  return Object.fromEntries(activityKeys.map(activityKey => [activityKey, Infinity]));
+}
+
 function addAttendeesToBundleActivityPreferences(sectionSchedule: BundleSectionSchedule, activityPreferences: ActivityPreferences, camperRequests: CreateCamperAttendeeRequest[]): UpdateData<ActivityPreferencesDoc> {
   const updates: UpdateData<ActivityPreferencesDoc> = {};
   const navCampers = camperRequests.filter(camper => camper.ageGroup === "NAV");
   const ocpCampers = camperRequests.filter(camper => camper.ageGroup === "OCP");
   for (const blockId of objectKeys(sectionSchedule.blocks)) {
     for (const camper of navCampers) {
-      if (camper.attendeeId in activityPreferences.blocks[blockId]) continue;
-      for (const activity of objectValues(sectionSchedule.blocks[blockId].activities).filter(act => act.ageGroup === "NAV")) {
-        // @ts-ignore - TypeScript is being dumb
-        updates[`blocks.${blockId}.${camper.attendeeId}.${activity.programAreaId}`] = Infinity;
-      }
+      if (camper.attendeeId in (activityPreferences.blocks[blockId] ?? {})) continue;
+      const activityKeys = objectValues(sectionSchedule.blocks[blockId].activities).filter(act => act.ageGroup === "NAV").map(activity => activity.programAreaId);
+      if (activityKeys.length === 0) continue;
+      // @ts-ignore - TypeScript can't type dynamic field paths
+      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityKeys);
     }
     for (const camper of ocpCampers) {
-      if (camper.attendeeId in activityPreferences.blocks[blockId]) continue;
-      for (const activity of Object.values(sectionSchedule.blocks[blockId].activities).filter(act => act.ageGroup === "OCP")) {
-        // @ts-ignore - TypeScript is being dumb
-        updates[`blocks.${blockId}.${camper.attendeeId}.${activity.programAreaId}`] = Infinity;
-      }
+      if (camper.attendeeId in (activityPreferences.blocks[blockId] ?? {})) continue;
+      const activityKeys = Object.values(sectionSchedule.blocks[blockId].activities).filter(act => act.ageGroup === "OCP").map(activity => activity.programAreaId);
+      if (activityKeys.length === 0) continue;
+      // @ts-ignore - TypeScript can't type dynamic field paths
+      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityKeys);
     }
   }
   return updates;
@@ -140,11 +170,11 @@ function addAttendeesToBunkJamboreeActivityPreferences(sectionSchedule: BunkJamb
   const bunkIds = uniqueArray(attendeeRequests.map(att => att.bunk));
   for (const blockId of objectKeys(sectionSchedule.blocks)) {
     for (const bunkId of bunkIds) {
-      if (bunkId in activityPreferences.blocks[blockId]) continue;
-      for (const activity of objectValues(sectionSchedule.blocks[blockId].activities)) {
-        // @ts-ignore - TypeScript is being dumb
-        updates[`blocks.${blockId}.${bunkId}.${activity.name}`] = Infinity;
-      }
+      if (bunkId in (activityPreferences.blocks[blockId] ?? {})) continue;
+      const activityKeys = objectValues(sectionSchedule.blocks[blockId].activities).map(activity => activity.name);
+      if (activityKeys.length === 0) continue;
+      // @ts-ignore - TypeScript can't type dynamic field paths
+      updates[`blocks.${blockId}.${bunkId}`] = defaultActivityPreferences(activityKeys);
     }
   }
   return updates;
@@ -154,11 +184,11 @@ function addAttendeesToNonBunkJamboreeActivityPreferences(sectionSchedule: Secti
   const updates: UpdateData<ActivityPreferencesDoc> = {};
   for (const blockId of objectKeys(sectionSchedule.blocks)) {
     for (const camper of camperRequests) {
-      if (camper.attendeeId in activityPreferences.blocks[blockId]) continue;
-      for (const activity of objectValues(sectionSchedule.blocks[blockId].activities)) {
-        // @ts-ignore - TypeScript is being dumb
-        updates[`blocks.${blockId}.${camper.attendeeId}.${activity.name}`] = Infinity;
-      }
+      if (camper.attendeeId in (activityPreferences.blocks[blockId] ?? {})) continue;
+      const activityKeys = objectValues(sectionSchedule.blocks[blockId].activities).map(activity => activity.name);
+      if (activityKeys.length === 0) continue;
+      // @ts-ignore - TypeScript can't type dynamic field paths
+      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityKeys);
     }
   }
   return updates;

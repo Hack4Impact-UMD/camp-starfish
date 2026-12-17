@@ -14,7 +14,7 @@ import {
   toScheduleValidationResult,
 } from "@/features/scheduling/validation/scheduleIssues";
 import {
-  isCounselorOffOnDate,
+  dayOffsDuringSection,
   isOffEntireSection,
   namesOf,
   pairKey,
@@ -98,10 +98,14 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
     readOff(block.periodsOff, `block:${id}`, id);
   }
 
+  // Blocks only store a time of day (their date is 1970-01-01), so days off are checked against the section's dates.
+  // A counselor with a day off during the section isn't expected in its activities, matching how schedules are generated.
+  const daysOffDuringSection = new Map(counselors
+    .map((person) => [person.attendeeId, dayOffsDuringSection(person.attendeeId, daysOffSchedule, section)] as const)
+    .filter(([, daysOff]) => daysOff.length > 0));
+
   for (const [blockId, block] of Object.entries<Block>(schedule.blocks)) {
-    const counselorsOffOnBlockDate = new Set(counselors
-      .filter((person) => isCounselorOffOnDate(person.attendeeId, block.startTime, daysOffSchedule))
-      .map((person) => person.attendeeId));
+    const counselorsOffOnBlockDate = new Set(daysOffDuringSection.keys());
     const availability = (id: number) => ({
       periodOff: block.periodsOff.includes(id),
       dayOff: counselorsOffOnBlockDate.has(id),
@@ -160,7 +164,7 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
           }
 
           if (role !== "CAMPER" && dayOff) {
-            add("SCHEDULED_ON_DAY_OFF", `${name(id)} has a day off on ${block.startTime.format("YYYY-MM-DD")} but is assigned to ${activity.name}.`, { ...context, attendeeId: id });
+            add("SCHEDULED_ON_DAY_OFF", `${name(id)} has a day off on ${(daysOffDuringSection.get(id) ?? []).map((day) => day.format("YYYY-MM-DD")).join(", ")} but is assigned to ${activity.name}.`, { ...context, attendeeId: id });
           }
         }
       }

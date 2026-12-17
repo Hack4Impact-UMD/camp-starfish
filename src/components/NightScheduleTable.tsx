@@ -10,7 +10,6 @@ import {
   NightSchedule,
   Attendee,
   NightSchedulePosition,
-  StaffAttendee,
   Session,
   DaysOffSchedule,
 } from "@/types/sessions/sessionTypes";
@@ -93,20 +92,21 @@ interface NightScheduleTableContentProps {
 interface NightScheduleTableRow {
   date: Moment;
   position: NightScheduleTablePosition;
-  bunks: Record<number, StaffAttendee[]>;
+  bunks: Record<number, Attendee[]>;
 }
 
 function NightScheduleTableContent(props: NightScheduleTableContentProps) {
   const { daysOffSchedule, session, attendees, nightShifts } = props;
 
-  const { staffById, staffByBunk, bunkNums } = useMemo(() => {
+  const { attendeesById, staffByBunk, bunkNums } = useMemo(() => {
     const staff = attendees.filter((att: Attendee) => att.role === "STAFF");
-    const staffById = getAttendeesById(staff);
+    // Night roles can also be filled by admins, so look people up among all attendees
+    const attendeesById = getAttendeesById(attendees);
     const staffByBunk = groupAttendeesByBunk(staff);
     const bunkNums = Object.keys(staffByBunk)
       .map((bunkNum) => Number(bunkNum))
       .sort((a, b) => a - b);
-    return { staffById, staffByBunk, bunkNums };
+    return { attendeesById, staffByBunk, bunkNums };
   }, [attendees]);
 
   const getStaffForPosition = useCallback(
@@ -114,36 +114,33 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
       nightShift: NightSchedule,
       bunkNum: number,
       position: NightScheduleTablePosition,
-    ): StaffAttendee[] => {
-      const bunkData = nightShift.bunks[bunkNum];
+    ): Attendee[] => {
+      const bunkData = nightShift.bunks[bunkNum] ?? { "COUNSELOR-ON-DUTY": [], "NIGHT-BUNK-DUTY": [], "ROVER": [] };
+      const toAttendees = (ids: number[]) => ids.map((id) => attendeesById[id]).filter((attendee) => attendee !== undefined);
 
       const date = nightShift.date;
 
       switch (position) {
         case "NIGHT-BUNK-DUTY": {
-          return bunkData["NIGHT-BUNK-DUTY"].map(
-            (staffId) => staffById[staffId],
-          );
+          return toAttendees(bunkData["NIGHT-BUNK-DUTY"]);
         }
         case "COUNSELOR-ON-DUTY": {
-          return bunkData["COUNSELOR-ON-DUTY"].map(
-            (staffId) => staffById[staffId],
-          );
+          return toAttendees(bunkData["COUNSELOR-ON-DUTY"]);
         }
         case "DAY OFF": {
           const staffInBunk: number[] = Array.from(
-            staffByBunk[bunkNum].map((att) => att.attendeeId) || [],
+            (staffByBunk[bunkNum] ?? []).map((att) => att.attendeeId),
           );
           const staffOff = staffInBunk.filter((staffId: number) => {
             return daysOffSchedule.daysOffByCounselorId[staffId]?.some(
               (dayOff) => dayOff.isSame(date, "day"),
             );
           });
-          return staffOff.map((staffId: number) => staffById[staffId]);
+          return toAttendees(staffOff);
         }
         case "ROVER": {
           const allStaffInBunk: number[] = Array.from(
-            staffByBunk[bunkNum].map((att) => att.attendeeId) || [],
+            (staffByBunk[bunkNum] ?? []).map((att) => att.attendeeId),
           );
           const assignedStaff = new Set([
             ...bunkData["NIGHT-BUNK-DUTY"],
@@ -161,13 +158,13 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
             return true;
           });
 
-          return roverStaff.map((staffId: number) => staffById[staffId]);
+          return toAttendees(roverStaff);
         }
         default:
           return [];
       }
     },
-    [staffByBunk, staffById, daysOffSchedule.daysOffByCounselorId],
+    [staffByBunk, attendeesById, daysOffSchedule.daysOffByCounselorId],
   );
 
   const data: NightScheduleTableRow[] = useMemo(() => {
@@ -177,8 +174,9 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
         const row: NightScheduleTableRow = {
           date: nightShift.date,
           position: position,
-          bunks: bunkNums.map((bunkNum) =>
-            getStaffForPosition(nightShift, bunkNum, position),
+          // Keyed by bunk number, which is how the bunk columns read it
+          bunks: Object.fromEntries(
+            bunkNums.map((bunkNum) => [bunkNum, getStaffForPosition(nightShift, bunkNum, position)]),
           ),
         };
         rows.push(row);

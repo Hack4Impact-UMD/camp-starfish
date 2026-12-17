@@ -4,22 +4,27 @@ import {
   CamperAttendee,
   Attendee,
   Bunk,
+  DaysOffSchedule,
+  Section,
 } from "@/types/sessions/sessionTypes";
 import { ActivityPreferences, BunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToBunkAssignments, getYesYesListGroups } from "./schedulingUtils";
 import { toRecord } from "@/utils/data/toRecord";
 import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
+import { dayOffsDuringSection } from "@/features/scheduling/validation/validationUtils";
 
 interface GenerateBunkJamboreeScheduleRequest {
   attendees: Attendee[];
   bunks: Bunk[];
   bunkActivityPreferences: ActivityPreferences;
   currentSchedule: BunkJamboreeSectionSchedule;
+  daysOffSchedule: DaysOffSchedule;
+  section: Section;
 }
 
 export function generateBunkJamboreeSchedule(req: GenerateBunkJamboreeScheduleRequest): BunkJamboreeSectionSchedule {
-  const { attendees, bunks, bunkActivityPreferences, currentSchedule } = req;
+  const { attendees, bunks, bunkActivityPreferences, currentSchedule, daysOffSchedule, section } = req;
 
   const campers: CamperAttendee[] = [];
   const staff: StaffAttendee[] = [];
@@ -68,17 +73,19 @@ export function generateBunkJamboreeSchedule(req: GenerateBunkJamboreeScheduleRe
 
   const bunksByBunkNum = toRecord(bunks, bunks => bunks.bunkNum);
   for (const [blockId, block] of objectEntries(newSchedule.blocks)) {
+    if (Object.keys(block.activities).length === 0) continue;
     const shuffledBunks = shuffle(bunks)
     const maxBunksPerActivity = Math.ceil(shuffledBunks.length / Object.values(block.activities).length);
 
     for (const bunk of shuffledBunks) {
-      const bunkMembersById = toRecord([...bunk.camperIds.map((camperId: number) => campersById[camperId]), ...bunk.counselorIds.map((counselorId: number) => staffById[counselorId])], (bunkMember: CamperAttendee | StaffAttendee) => bunkMember.attendeeId);
-      const bunkPrefs = bunkActivityPreferences.blocks[blockId][bunk.bunkNum];
+      const bunkMembers: (CamperAttendee | StaffAttendee | undefined)[] = [...bunk.camperIds.map((camperId: number) => campersById[camperId]), ...bunk.counselorIds.map((counselorId: number) => staffById[counselorId])];
+      const bunkMembersById = toRecord(bunkMembers.filter(bunkMember => bunkMember !== undefined), bunkMember => bunkMember.attendeeId);
+      const bunkPrefs = bunkActivityPreferences.blocks[blockId]?.[bunk.bunkNum] ?? {};
       let eligibleActivities = Object.values(block.activities).filter((activity) => activity.bunkNums.length < maxBunksPerActivity && canBeAssignedToBunkAssignments(bunk, activity, bunksByBunkNum, bunkMembersById));
       if (eligibleActivities.length === 0) {
         eligibleActivities = Object.values(block.activities);
       }
-      const chosenActivity = eligibleActivities.sort((a, b) => bunkPrefs[a.name] - bunkPrefs[b.name])[0];
+      const chosenActivity = eligibleActivities.sort((a, b) => (bunkPrefs[a.name] ?? 99) - (bunkPrefs[b.name] ?? 99))[0];
       chosenActivity.bunkNums.push(bunk.bunkNum);
     }
   }
@@ -87,21 +94,22 @@ export function generateBunkJamboreeSchedule(req: GenerateBunkJamboreeScheduleRe
   const blocks = objectEntries(newSchedule.blocks);
   const numBlocks = blocks.length;
   let currBlockNum = 0;
-  for (const yesyesListGroup of yesyesListGroups) {
+  for (const yesyesListGroup of numBlocks === 0 ? [] : yesyesListGroups) {
     blocks[currBlockNum][1].periodsOff.push(...yesyesListGroup);
     currBlockNum = (currBlockNum + 1) % numBlocks;
   }
 
   for (const [_blockId, block] of Object.entries(newSchedule.blocks)) {
-    const adminsToAssign = shuffle(admins.filter((admin) => !block.periodsOff.includes(admin.attendeeId)));
+    if (Object.keys(block.activities).length === 0) continue;
+    const adminsToAssign = shuffle(admins.filter((admin) => !block.periodsOff.includes(admin.attendeeId) && dayOffsDuringSection(admin.attendeeId, daysOffSchedule, section).length === 0));
     const maxAdminsPerActivity = Math.ceil(adminsToAssign.length / Object.keys(block.activities).length);
-    const numAdminsAssigned = Math.min(admins.length, Object.keys(block.activities).length);
+    const numAdminsAssigned = Math.min(adminsToAssign.length, Object.keys(block.activities).length);
     const shuffledActivities = shuffle(Object.values(block.activities));
     for (let i = 0; i < numAdminsAssigned; i++) {
       shuffledActivities[i].adminIds.push(adminsToAssign[i].attendeeId);
     }
 
-    if (numAdminsAssigned !== admins.length) {
+    if (numAdminsAssigned !== adminsToAssign.length) {
       const remainingAdmins = adminsToAssign.slice(numAdminsAssigned);
       for (const admin of remainingAdmins) {
         let eligibleActivities = Object.values(block.activities).filter((activity) => activity.adminIds.length < maxAdminsPerActivity && canBeAssignedToBunkAssignments(admin, activity, bunksByBunkNum));

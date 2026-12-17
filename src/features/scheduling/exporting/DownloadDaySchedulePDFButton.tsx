@@ -96,7 +96,7 @@ interface DownloadDaySchedulePDFButtonContentProps {
   attendees: Attendee[];
   section: Section;
   schedule: SectionSchedule;
-  freeplay: Freeplay;
+  freeplay: Freeplay | null;
   programAreas?: ProgramArea[];
 }
 

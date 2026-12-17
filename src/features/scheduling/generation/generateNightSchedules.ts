@@ -73,14 +73,14 @@ export default function generateNightSchedules(req: GenerateNightSchedulesReques
     for (const bunkNum of objectKeysAsNumbers(nightSchedule.bunks)) {
       nightSchedule.bunks[bunkNum]["COUNSELOR-ON-DUTY"] = nightSchedule.bunks[bunkNum]["COUNSELOR-ON-DUTY"].map(counselorId => {
         if (counselorId !== -1) return counselorId;
-        const adminId = shuffle(availableAdminIds).shift();
+        const adminId = takeRandom(availableAdminIds);
         return adminId ?? null;
       }).filter(counselorId => counselorId !== null);
       nightSchedule.bunks[bunkNum]["NIGHT-BUNK-DUTY"] = nightSchedule.bunks[bunkNum]["NIGHT-BUNK-DUTY"].map(counselorId => {
         if (counselorId !== -1) return counselorId;
         const roverId = shuffle(objectKeysAsNumbers(roverIdsToBunkNum)).shift();
-        if (!roverId) {
-          const adminId = shuffle(availableAdminIds).shift();
+        if (roverId === undefined) {
+          const adminId = takeRandom(availableAdminIds);
           return adminId ?? null;
         }
         nightSchedule.bunks[roverIdsToBunkNum[roverId]]["ROVER"] = nightSchedule.bunks[roverIdsToBunkNum[roverId]]["ROVER"].filter(id => id !== roverId);
@@ -108,7 +108,7 @@ function generateNightSchedulesForBunk(bunk: Bunk, daysOffSchedule: DaysOffSched
     const counselorsWithTomorrowOff: number[] = [];
 
     const isCurrDateADayOff = daysOffSchedule.daysOffInSession.some(dayOff => dayOff.isSame(currDate, 'day'));
-    const isTomorrowADayOff = daysOffSchedule.daysOffInSession.some(dayOff => dayOff.isSame(currDate.clone().add(1, 'day')));
+    const isTomorrowADayOff = daysOffSchedule.daysOffInSession.some(dayOff => dayOff.isSame(currDate.clone().add(1, 'day'), 'day'));
     for (const counselorId of objectKeysAsNumbers(daysOffSchedule.daysOffByCounselorId)) {
       if (!bunk.counselorIds.includes(counselorId)) {
         continue;
@@ -116,7 +116,7 @@ function generateNightSchedulesForBunk(bunk: Bunk, daysOffSchedule: DaysOffSched
       if (isCurrDateADayOff && daysOffSchedule.daysOffByCounselorId[counselorId].some(day => day.isSame(currDate, 'day'))) {
         counselorsWithDayOff.push(counselorId);
       }
-      if (isTomorrowADayOff && daysOffSchedule.daysOffByCounselorId[counselorId].some(day => day.isSame(currDate.clone().add(1, 'day')))) {
+      if (isTomorrowADayOff && daysOffSchedule.daysOffByCounselorId[counselorId].some(day => day.isSame(currDate.clone().add(1, 'day'), 'day'))) {
         counselorsWithTomorrowOff.push(counselorId);
       }
     }
@@ -158,4 +158,10 @@ function generateNightSchedulesForBunk(bunk: Bunk, daysOffSchedule: DaysOffSched
 
 function isAssigned(assignments: NightSchedule['bunks'][number], counselorId: number) {
   return [...assignments["COUNSELOR-ON-DUTY"], ...assignments["NIGHT-BUNK-DUTY"], ...assignments["ROVER"]].includes(counselorId);
+}
+
+/** Removes a random element from the array (in place) and returns it, or undefined if the array is empty. */
+function takeRandom<T>(array: T[]): T | undefined {
+  if (array.length === 0) return undefined;
+  return array.splice(Math.floor(Math.random() * array.length), 1)[0];
 }

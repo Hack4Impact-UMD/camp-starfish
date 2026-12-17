@@ -2,6 +2,7 @@ import { toRecord } from "@/utils/data/toRecord";
 import { StaffAttendee, AdminAttendee, CamperAttendee, Freeplay, Post, Attendee } from "../../../types/sessions/sessionTypes";
 import { groupBy } from "@/utils/data/groupBy";
 import partition from "@/utils/data/partition";
+import shuffle from "@/utils/data/shuffle";
 import { Moment } from "moment";
 import { useMutation } from "@tanstack/react-query";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
@@ -84,10 +85,11 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
   const counselorIds = [...staff, ...admins].map(counselor => counselor.attendeeId);
   const buddyCandidatesById: { [attendeeId: number]: Set<number>; } = {};
   attendees.forEach(attendee => buddyCandidatesById[attendee.attendeeId] = new Set((attendee.role === "CAMPER" ? counselorIds : camperIds).filter(potentialCandidateId => {
-    const isPotentialCandidateOnNonoList = attendee.snapshot.nonoList.includes(potentialCandidateId);
-    const isPotentialCandidateBuddyInOtherFreeplay = buddiesInOtherFreeplays[attendee.attendeeId].has(potentialCandidateId);
+    // The no-no list applies both ways: neither buddy may have the other on theirs
+    const isPotentialCandidateOnNonoList = attendee.snapshot.nonoList.includes(potentialCandidateId) || attendeesById[potentialCandidateId].snapshot.nonoList.includes(attendee.attendeeId);
+    const isPotentialCandidateBuddyInOtherFreeplay = buddiesInOtherFreeplays[attendee.attendeeId]?.has(potentialCandidateId) ?? false;
     const areInSameBunk = areAttendeesInSameBunk(attendee, attendeesById[potentialCandidateId]);
-    return !isPotentialCandidateOnNonoList && !isPotentialCandidateBuddyInOtherFreeplay && !areInSameBunk && isFemaleCounselorAssignedToFemaleCamper(attendee, attendeesById[potentialCandidateId]);
+    return !isPotentialCandidateOnNonoList && !isPotentialCandidateBuddyInOtherFreeplay && !areInSameBunk && isAllowedBuddyGenderPairing(attendee, attendeesById[potentialCandidateId]);
   })));
 
   const unassignedCamperIds: number[] = camperIds;
@@ -114,12 +116,16 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
       unassignedAdminIds = unassignedAdminIds.filter((_, i) => i !== adminIndex);
       continue;
     }
+    if (unassignedStaffIds.length === 0) {
+      throw Error(`There are not enough counselors in the session to cover all ${posts.length} posts.`);
+    }
     const staffIndex = Math.floor(Math.random() * unassignedStaffIds.length);
     const staffId = unassignedStaffIds[staffIndex];
     postAssignments[post.id] = [staffId];
     unassignedStaffIds = unassignedStaffIds.filter((_, i) => i !== staffIndex);
   }
   for (let i = 0; i < numCounselorsAssignedToPosts - posts.length; i++) {
+    if (posts.length === 0) break;
     if (unassignedAdminIds.length !== 0) {
       const postIndex = Math.floor(Math.random() * posts.length);
       const postId = posts[postIndex].id;
@@ -127,61 +133,79 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
       unassignedAdminIds = unassignedAdminIds.slice(1);
       continue;
     }
+    if (postsNotRequiringAdminSupervision.length === 0 || unassignedStaffIds.length === 0) break;
     const postindex = Math.floor(Math.random() * postsNotRequiringAdminSupervision.length);
     const postId = postsNotRequiringAdminSupervision[postindex].id;
     postAssignments[postId].push(unassignedStaffIds[0]);
     unassignedStaffIds = unassignedStaffIds.slice(1);
   }
 
+  // Each counselor buddies one camper group. When there are more campers than counselors, some campers in the same bunk
+  // are grouped together: a group of k campers covers k campers with one counselor, so it removes k - 1 groups.
   const campersByBunk: { [bunkNum: number]: number[] } = groupBy(camperIds, camperId => campersById[camperId].bunk);
-  let ungroupedBunkNums = Object.keys(campersByBunk).map(bunkNum => Number(bunkNum));
-  const numBunks = ungroupedBunkNums.length;
-  const numExtraCampers = unassignedCamperIds.length - unassignedAdminIds.length - unassignedStaffIds.length;
-  const numExtraCampersToGroupPerBunk = Math.floor(numExtraCampers / numBunks);
-  const numBunksWithAdditionalCamperToGroup = numExtraCampers % numBunks;
+  const bunkNumsInRandomOrder = shuffle(Object.keys(campersByBunk).map(bunkNum => Number(bunkNum)));
+  let groupsToRemove = Math.max(0, unassignedCamperIds.length - unassignedAdminIds.length - unassignedStaffIds.length);
+  // First spread the grouping evenly across bunks, then grow groups in bunks that still have ungrouped campers
+  // so that uneven bunk sizes can't leave more camper groups than counselors.
+  const groupSizeByBunk: { [bunkNum: number]: number } = {};
+  bunkNumsInRandomOrder.forEach((bunkNum, i) => {
+    const bunksLeft = bunkNumsInRandomOrder.length - i;
+    const groupSize = Math.min(Math.ceil(groupsToRemove / bunksLeft) + 1, campersByBunk[bunkNum].length);
+    groupSizeByBunk[bunkNum] = groupSize;
+    groupsToRemove -= groupSize - 1;
+  });
+  bunkNumsInRandomOrder.forEach(bunkNum => {
+    const extra = Math.min(groupsToRemove, campersByBunk[bunkNum].length - groupSizeByBunk[bunkNum]);
+    groupSizeByBunk[bunkNum] += extra;
+    groupsToRemove -= extra;
+  });
+  if (groupsToRemove > 0) {
+    throw Error(`There are not enough counselors left after posts to give all ${camperIds.length} campers a freeplay buddy.`);
+  }
   const camperGroups: (number | number[])[] = [];
-  for (let i = 0; i < numBunks; i++) {
-    const bunkIndex = Math.floor(Math.random() * ungroupedBunkNums.length);
-    const bunkNum = ungroupedBunkNums[bunkIndex];
-    ungroupedBunkNums = ungroupedBunkNums.filter((_, i) => i !== bunkIndex);
-    if (i >= numExtraCampers) {
-      campersByBunk[bunkNum].forEach(camperId => camperGroups.push(camperId));
-      continue;
+  bunkNumsInRandomOrder.forEach(bunkNum => {
+    const bunkCamperIds = shuffle(campersByBunk[bunkNum]);
+    const groupSize = groupSizeByBunk[bunkNum];
+    if (groupSize >= 2) {
+      camperGroups.push(bunkCamperIds.slice(0, groupSize));
+      bunkCamperIds.slice(groupSize).forEach(camperId => camperGroups.push(camperId));
+    } else {
+      bunkCamperIds.forEach(camperId => camperGroups.push(camperId));
     }
-    const numCampersInGroup = numExtraCampersToGroupPerBunk + (i < numBunksWithAdditionalCamperToGroup ? 1 : 0);
-    const bunkGroup: number[] = [];
-    for (let j = 0; j < numCampersInGroup; j++) {
-      const camperIndex = Math.floor(Math.random() * campersByBunk[bunkNum].length);
-      const camperId = campersByBunk[bunkNum][camperIndex];
-      campersByBunk[bunkNum] = campersByBunk[bunkNum].filter((_, i) => i !== camperIndex);
-      bunkGroup.push(camperId);
+  });
+
+  // Match camper groups to free counselors so that every group gets a counselor all of its campers can have.
+  // Augmenting paths (Kuhn's algorithm) find a full matching whenever one exists, unlike a greedy pass.
+  const freeCounselorIds = new Set([...unassignedAdminIds, ...unassignedStaffIds]);
+  const camperGroupsWithBuddyCandidates = shuffle(camperGroups.map(camperGroup => {
+    const groupCamperIds = typeof camperGroup === "number" ? [camperGroup] : camperGroup;
+    const buddyCandidates = groupCamperIds.slice(1).reduce((prev, camperId) => prev.intersection(buddyCandidatesById[camperId]), buddyCandidatesById[groupCamperIds[0]]);
+    return { camperIds: groupCamperIds, buddyCandidates: shuffle([...buddyCandidates.intersection(freeCounselorIds)]) };
+  }));
+  const groupIndexByCounselorId = new Map<number, number>();
+  const tryAssign = (groupIndex: number, visitedCounselorIds: Set<number>): boolean => {
+    for (const counselorId of camperGroupsWithBuddyCandidates[groupIndex].buddyCandidates) {
+      if (visitedCounselorIds.has(counselorId)) continue;
+      visitedCounselorIds.add(counselorId);
+      const currentGroupIndex = groupIndexByCounselorId.get(counselorId);
+      if (currentGroupIndex === undefined || tryAssign(currentGroupIndex, visitedCounselorIds)) {
+        groupIndexByCounselorId.set(counselorId, groupIndex);
+        return true;
+      }
     }
-    camperGroups.push(bunkGroup);
-    campersByBunk[bunkNum].forEach(camperId => camperGroups.push(camperId));
+    return false;
+  };
+  const camperIdsWithoutBuddy = camperGroupsWithBuddyCandidates
+    .filter((_, groupIndex) => !tryAssign(groupIndex, new Set()))
+    .flatMap(group => group.camperIds);
+  if (camperIdsWithoutBuddy.length > 0) {
+    throw Error(`No eligible freeplay buddy could be found for campers ${camperIdsWithoutBuddy.join(", ")}.`);
   }
 
   const buddyAssignments: Freeplay["buddies"] = {};
-  let camperGroupsWithBuddyCandidates = camperGroups.map(camperGroup => ({ camperGroup, buddyCandidates: typeof camperGroup === "number" ? buddyCandidatesById[camperGroup] : camperGroup.reduce((prev, camperId) => prev.union(buddyCandidatesById[camperId]), new Set<number>()) }))
-  const numCounselorsToAssign = unassignedAdminIds.length + unassignedStaffIds.length;
-  const unassignedCounselorIds: number[] = [];
-  for (let i = 0; i < numCounselorsToAssign; i++) {
-    const counselorId = unassignedAdminIds.shift() ?? unassignedStaffIds.shift()!;
-    const validCamperGroups = camperGroupsWithBuddyCandidates.filter(({ buddyCandidates }) => buddyCandidates.has(counselorId));
-    if (validCamperGroups.length === 0) {
-      unassignedCounselorIds.push(counselorId);
-      continue;
-    }
-    const camperGroupIndex = Math.floor(Math.random() * validCamperGroups.length);
-    const assignedCamperGroup = validCamperGroups[camperGroupIndex];
-    camperGroupsWithBuddyCandidates = camperGroupsWithBuddyCandidates.filter((_, i) => i !== camperGroupIndex);
-    buddyAssignments[counselorId] = typeof assignedCamperGroup.camperGroup === "number" ? [assignedCamperGroup.camperGroup] : assignedCamperGroup.camperGroup;
-  }
-
-  // just assign unassigned counselors to random camper groups, this should be a rare case, so we can fix later with a more complex algorithm
-  for (let i = 0; i < unassignedCounselorIds.length; i++) {
-    const camperGroup = camperGroupsWithBuddyCandidates[i].camperGroup;
-    buddyAssignments[unassignedCounselorIds[i]] = typeof camperGroup === "number" ? [camperGroup] : camperGroup;
-  }
+  groupIndexByCounselorId.forEach((groupIndex, counselorId) => {
+    buddyAssignments[counselorId] = camperGroupsWithBuddyCandidates[groupIndex].camperIds;
+  });
 
   return {
     sessionId,
@@ -191,13 +215,14 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
   }
 }
 
-function isFemaleCounselorAssignedToFemaleCamper(buddy1: Attendee, buddy2: Attendee) {
+// A camper and a counselor can be buddies, except that female campers must have a female counselor
+function isAllowedBuddyGenderPairing(buddy1: Attendee, buddy2: Attendee) {
   if ((buddy1.role === "CAMPER" && buddy2.role === "CAMPER") || (buddy1.role !== "CAMPER" && buddy2.role !== "CAMPER")) {
     return false;
   } else if (buddy1.role === "CAMPER") {
-    return buddy1.snapshot.gender === "Female" ? buddy2.snapshot.gender === "Female" : false;
+    return buddy1.snapshot.gender === "Female" ? buddy2.snapshot.gender === "Female" : true;
   }
-  return buddy2.snapshot.gender === "Female" ? buddy1.snapshot.gender === "Female" : false;
+  return buddy2.snapshot.gender === "Female" ? buddy1.snapshot.gender === "Female" : true;
 }
 
 function areAttendeesInSameBunk(attendee1: Attendee, attendee2: Attendee) {

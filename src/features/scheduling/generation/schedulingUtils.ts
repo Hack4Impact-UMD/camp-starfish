@@ -10,7 +10,8 @@ export function canBeAssignedToIndividualActivityAssignments(attendee: Attendee,
     return attendee.snapshot.nonoList.every((id) => !attendeeIds.includes(id))
   }
   const counselorIds = getCounelorIdsFromIndividualActivityAssignments(assignments);
-  return attendee.snapshot.nonoList.every((id) => !attendeeIds.includes(id)) || attendee.snapshot.yesyesList.some((id) => !counselorIds.includes(id));
+  // Counselors in a relationship (yesyes list) must not share an activity.
+  return attendee.snapshot.nonoList.every((id) => !attendeeIds.includes(id)) && attendee.snapshot.yesyesList.every((id) => !counselorIds.includes(id));
 }
 
 export function getAttendeeIdsFromIndividualActivityAssignments(assignments: IndividualActivityAssignments) {
@@ -27,20 +28,18 @@ export function canBeAssignedToBunkAssignments(assignee: AdminAttendee | Bunk, a
   const attendeeIds = getAttendeeIdsFromBunkAssignments(assignments, bunksByBunkNum);
   const counselorIds = getCounselorIdsFromBunkAssignments(assignments, bunksByBunkNum);
   if ('attendeeId' in assignee) {
-    return assignee.snapshot.nonoList.every((id) => !attendeeIds.includes(id)) || assignee.snapshot.yesyesList.every((id) => !counselorIds.includes(id));
+    return assignee.snapshot.nonoList.every((id) => !attendeeIds.includes(id)) && assignee.snapshot.yesyesList.every((id) => !counselorIds.includes(id));
   } else if (!bunkMembersById) {
     throw Error("Missing bunkMembersById field when checking if bunk can be assigned to bunk activity assignments.");
   };
-  return assignments.bunkNums.every((bunkNum: number) => {
-    const bunk = bunksByBunkNum[bunkNum];
-    return bunk.camperIds.every((camperId: number) => {
-      const camper = bunkMembersById[camperId] as CamperAttendee;
-      return camper.snapshot.nonoList.every((id) => !attendeeIds.includes(id));
-    }) && bunk.counselorIds.every((counselorId: number) => {
-      const staffer = bunkMembersById[counselorId] as StaffAttendee;
-      return staffer.snapshot.nonoList.every((id) => !attendeeIds.includes(id)) && staffer.snapshot.yesyesList.every((id) => !counselorIds.includes(id));
-    })
-  })
+  // Check the members of the bunk being assigned against everyone already in the activity.
+  return assignee.camperIds.every((camperId: number) => {
+    const camper = bunkMembersById[camperId] as CamperAttendee | undefined;
+    return !camper || camper.snapshot.nonoList.every((id) => !attendeeIds.includes(id));
+  }) && assignee.counselorIds.every((counselorId: number) => {
+    const staffer = bunkMembersById[counselorId] as StaffAttendee | undefined;
+    return !staffer || (staffer.snapshot.nonoList.every((id) => !attendeeIds.includes(id)) && staffer.snapshot.yesyesList.every((id) => !counselorIds.includes(id)));
+  });
 }
 
 export function getAttendeeIdsFromBunkAssignments(assignments: BunkActivityAssignments, bunksByBunkNum: { [bunkNum: number]: Bunk }) {
@@ -55,7 +54,8 @@ export function getCounselorIdsFromBunkAssignments(assignments: BunkActivityAssi
   return attendeeIds;
 }
 
-export function getFreeplayAssignmentId(freeplay: Freeplay, id: number): number[] | number | string | null {
+export function getFreeplayAssignmentId(freeplay: Freeplay | null, id: number): number[] | number | string | null {
+  if (!freeplay) return null;
   for (const [postId, counselorIds] of Object.entries(freeplay.posts)) {
     if (counselorIds.includes(id)) {
       return postId;
@@ -142,7 +142,8 @@ function getYesYesListGroup(firstCounselorId: number, visited: Set<number>, coun
   const stack: number[] = [firstCounselorId];
   while (stack.length !== 0) {
     const nextCounselorId = stack.pop()!;
-    if (!visited.has(nextCounselorId)) {
+    // yes-yes partners who aren't counselors in this session are skipped
+    if (!visited.has(nextCounselorId) && counselorsById[nextCounselorId]) {
       group.push(nextCounselorId);
       stack.push(...counselorsById[nextCounselorId].snapshot.yesyesList);
       visited.add(nextCounselorId);
