@@ -17,32 +17,32 @@ function fromFirestore(snapshot: DocumentSnapshot<BunkDoc, BunkDoc> | QueryDocum
   }
 }
 
-function getBunkDocRef(sessionId: string, bunkId: UUIDV4) {
+function bunkDocRef(sessionId: string, bunkId: UUIDV4) {
   return doc(db, RootLevelCollection.SESSIONS, sessionId, SessionsSubcollection.BUNKS, bunkId) as DocumentReference<BunkDoc, BunkDoc>;
 }
 
-function getBunkCollectionRef(sessionId: string) {
+function bunkCollectionRef(sessionId: string) {
   return collection(db, RootLevelCollection.SESSIONS, sessionId, SessionsSubcollection.BUNKS) as CollectionReference<BunkDoc, BunkDoc>;
 }
 
 export async function getBunkDoc(sessionId: string, bunkId: UUIDV4, transaction?: Transaction): Promise<Bunk> {
-  const snapshot = await getDoc<BunkDoc>(getBunkDocRef(sessionId, bunkId), transaction);
+  const snapshot = await getDoc<BunkDoc>(bunkDocRef(sessionId, bunkId), transaction);
   return fromFirestore(snapshot);
 }
 
 export async function listBunkDocs(sessionId: string, queryOptions?: FirestoreQueryOptions<BunkDoc>): Promise<PaginatedQueryResponse<Bunk, BunkDoc>> {
-  const snapshots = await executeQuery<BunkDoc>(getBunkCollectionRef(sessionId), queryOptions);
+  const snapshots = await executeQuery<BunkDoc>(bunkCollectionRef(sessionId), queryOptions);
   return mapSnapshotsToPaginatedQueryResult(snapshots, fromFirestore);
 }
 
-export async function createBunkDoc(sessionId: string, bunkId: UUIDV4, bunk: WithFieldValue<BunkDoc>, instance?: Transaction | WriteBatch): Promise<void> {
-  await setDoc(getBunkDocRef(sessionId, bunkId), bunk, { instance });
+export async function setBunkDoc(sessionId: string, bunkId: UUIDV4, bunk: WithFieldValue<BunkDoc>, instance?: Transaction | WriteBatch): Promise<void> {
+  await setDoc(bunkDocRef(sessionId, bunkId), bunk, { instance });
 }
 
 export async function updateBunkDoc(sessionId: string, bunkId: UUIDV4, updates: UpdateData<BunkDoc>, instance?: Transaction | WriteBatch): Promise<void> {
-  await updateDoc<BunkDoc>(getBunkDocRef(sessionId, bunkId), updates, instance);
+  await updateDoc<BunkDoc>(bunkDocRef(sessionId, bunkId), updates, instance);
 }
 
 export async function deleteBunkDoc(sessionId: string, bunkId: UUIDV4, instance?: Transaction | WriteBatch): Promise<void> {
-  await deleteDoc<BunkDoc>(getBunkDocRef(sessionId, bunkId), instance);
+  await deleteDoc<BunkDoc>(bunkDocRef(sessionId, bunkId), instance);
 }

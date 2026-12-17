@@ -3,7 +3,8 @@ import { googleOAuth2CloudFunctions } from "./features/googleOAuth2";
 import { googleAppsScriptCloudFunctions } from "./features/googleAppsScript";
 import { personDirectoryCloudFunctions } from "./features/personDirectory";
 import { processCamperCsv, processCounselorCsv } from "./features/personCsvProcessing";
-import { createAttendees } from "./features/sessions/attendeeManagement";
+import { createAttendees } from "./features/sessions/attendees/attendeeManagement";
+import createActivity from "./features/scheduling/activities/createActivity"
 
 module.exports = {
   ...accountManagementCloudFunctions,
@@ -12,5 +13,6 @@ module.exports = {
   ...personDirectoryCloudFunctions,
   processCamperCsv,
   processCounselorCsv,
-  createAttendees
+  createAttendees,
+  createActivity
 }

@@ -1,19 +1,19 @@
 import { HttpsError, onCall } from "firebase-functions/https";
-import { adminDb } from "../../config/firebaseAdminConfig";
-import { batchGetPersonDocs } from "../../data/firestore/people";
+import { adminDb } from "../../../config/firebaseAdminConfig";
+import { batchGetPersonDocs } from "../../../data/firestore/people";
 import { toRecord } from "@/utils/data/toRecord";
-import { createAttendeeDoc } from "../../data/firestore/attendees";
+import { createAttendeeDoc } from "../../../data/firestore/attendees";
 import { ActivityPreferencesDoc, AdminAttendeeDoc, CamperAttendeeDoc, DaysOffScheduleDoc, SectionScheduleDoc, StaffAttendeeDoc } from "@/data/firestore/types/documents";
 import { DocumentSnapshot, FieldValue, Timestamp, Transaction, UpdateData } from "firebase-admin/firestore";
 import { CreateAdminAttendeeRequest, CreateAttendeeRequest, CreateAttendeesRequestSchema, CreateCamperAttendeeRequest, CreateStaffAttendeeRequest } from "@/hooks/attendees/types"
-import { mapActivityPreferencesFromFirestore, updateActivityPreferencesDoc } from "../../data/firestore/activityPreferences";
+import { mapActivityPreferencesFromFirestore, updateActivityPreferencesDoc } from "../../../data/firestore/activityPreferences";
 import { SectionsSubcollection } from "@/data/firestore/types/collections";
-import { fromFirestore } from "../../data/firestore/sectionSchedules";
+import { fromFirestore } from "../../../data/firestore/sectionSchedules";
 import { ActivityPreferences, BundleSectionSchedule, BunkJamboreeSectionSchedule, SectionSchedule } from "@/types/scheduling/schedulingTypes";
-import { getSessionDoc, updateSessionDoc } from "../../data/firestore/sessions";
+import { getSessionDoc, updateSessionDoc } from "../../../data/firestore/sessions";
 import { uniqueArray } from "@/utils/data/unique";
 import { Person } from "@/types/people/personTypes";
-import { updateDaysOffScheduleDoc } from "../../data/firestore/daysOffSchedules";
+import { updateDaysOffScheduleDoc } from "../../../data/firestore/daysOffSchedules";
 import { objectKeys, objectValues } from "@/utils/types/typeUtils";
 import { Session } from "@/types/sessions/sessionTypes";
 import { hasAttendee } from "@/types/sessions/sessionUtils";
@@ -36,7 +36,7 @@ export const createAttendees = onCall(async (req) => {
     const peoplePromise = batchGetPersonDocs(attendees.map(attendee => attendee.attendeeId), transaction);
     const activityPreferencesPromise = await transaction.get(adminDb.collectionGroup(SectionsSubcollection.ACTIVITY_PREFERENCES).where('__name__', '>=', `/sessions/${sessionId}`).where('__name__', '<', `/sessions/${sessionId}\uf8ff`));
     const sectionSchedulesPromise = await transaction.get(adminDb.collectionGroup(SectionsSubcollection.SCHEDULE).where('__name__', '>=', `/sessions/${sessionId}`).where('__name__', '<', `/sessions/${sessionId}\uf8ff`));
-    
+
     const data = await Promise.all([sessionPromise, peoplePromise, activityPreferencesPromise, sectionSchedulesPromise]);
     const session = data[0];
     const people = data[1];
