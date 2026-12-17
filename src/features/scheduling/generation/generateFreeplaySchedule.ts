@@ -85,7 +85,8 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
   const counselorIds = [...staff, ...admins].map(counselor => counselor.attendeeId);
   const buddyCandidatesById: { [attendeeId: number]: Set<number>; } = {};
   attendees.forEach(attendee => buddyCandidatesById[attendee.attendeeId] = new Set((attendee.role === "CAMPER" ? counselorIds : camperIds).filter(potentialCandidateId => {
-    const isPotentialCandidateOnNonoList = attendee.snapshot.nonoList.includes(potentialCandidateId);
+    // The no-no list applies both ways: neither buddy may have the other on theirs
+    const isPotentialCandidateOnNonoList = attendee.snapshot.nonoList.includes(potentialCandidateId) || attendeesById[potentialCandidateId].snapshot.nonoList.includes(attendee.attendeeId);
     const isPotentialCandidateBuddyInOtherFreeplay = buddiesInOtherFreeplays[attendee.attendeeId]?.has(potentialCandidateId) ?? false;
     const areInSameBunk = areAttendeesInSameBunk(attendee, attendeesById[potentialCandidateId]);
     return !isPotentialCandidateOnNonoList && !isPotentialCandidateBuddyInOtherFreeplay && !areInSameBunk && isAllowedBuddyGenderPairing(attendee, attendeesById[potentialCandidateId]);
@@ -173,31 +174,38 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
     }
   });
 
-  const buddyAssignments: Freeplay["buddies"] = {};
-  let camperGroupsWithBuddyCandidates = camperGroups.map(camperGroup => ({ camperGroup, buddyCandidates: typeof camperGroup === "number" ? buddyCandidatesById[camperGroup] : camperGroup.slice(1).reduce((prev, camperId) => prev.intersection(buddyCandidatesById[camperId]), buddyCandidatesById[camperGroup[0]]) }))
-  const numCounselorsToAssign = unassignedAdminIds.length + unassignedStaffIds.length;
-  const unassignedCounselorIds: number[] = [];
-  for (let i = 0; i < numCounselorsToAssign; i++) {
-    const counselorId = unassignedAdminIds.shift() ?? unassignedStaffIds.shift()!;
-    const validCamperGroups = camperGroupsWithBuddyCandidates.filter(({ buddyCandidates }) => buddyCandidates.has(counselorId));
-    if (validCamperGroups.length === 0) {
-      unassignedCounselorIds.push(counselorId);
-      continue;
+  // Match camper groups to free counselors so that every group gets a counselor all of its campers can have.
+  // Augmenting paths (Kuhn's algorithm) find a full matching whenever one exists, unlike a greedy pass.
+  const freeCounselorIds = new Set([...unassignedAdminIds, ...unassignedStaffIds]);
+  const camperGroupsWithBuddyCandidates = shuffle(camperGroups.map(camperGroup => {
+    const groupCamperIds = typeof camperGroup === "number" ? [camperGroup] : camperGroup;
+    const buddyCandidates = groupCamperIds.slice(1).reduce((prev, camperId) => prev.intersection(buddyCandidatesById[camperId]), buddyCandidatesById[groupCamperIds[0]]);
+    return { camperIds: groupCamperIds, buddyCandidates: shuffle([...buddyCandidates.intersection(freeCounselorIds)]) };
+  }));
+  const groupIndexByCounselorId = new Map<number, number>();
+  const tryAssign = (groupIndex: number, visitedCounselorIds: Set<number>): boolean => {
+    for (const counselorId of camperGroupsWithBuddyCandidates[groupIndex].buddyCandidates) {
+      if (visitedCounselorIds.has(counselorId)) continue;
+      visitedCounselorIds.add(counselorId);
+      const currentGroupIndex = groupIndexByCounselorId.get(counselorId);
+      if (currentGroupIndex === undefined || tryAssign(currentGroupIndex, visitedCounselorIds)) {
+        groupIndexByCounselorId.set(counselorId, groupIndex);
+        return true;
+      }
     }
-    const camperGroupIndex = Math.floor(Math.random() * validCamperGroups.length);
-    const assignedCamperGroup = validCamperGroups[camperGroupIndex];
-    camperGroupsWithBuddyCandidates = camperGroupsWithBuddyCandidates.filter(group => group !== assignedCamperGroup);
-    buddyAssignments[counselorId] = typeof assignedCamperGroup.camperGroup === "number" ? [assignedCamperGroup.camperGroup] : assignedCamperGroup.camperGroup;
+    return false;
+  };
+  const camperIdsWithoutBuddy = camperGroupsWithBuddyCandidates
+    .filter((_, groupIndex) => !tryAssign(groupIndex, new Set()))
+    .flatMap(group => group.camperIds);
+  if (camperIdsWithoutBuddy.length > 0) {
+    throw Error(`No eligible freeplay buddy could be found for campers ${camperIdsWithoutBuddy.join(", ")}.`);
   }
 
-  // just assign unassigned counselors to the remaining camper groups, this should be a rare case, so we can fix later with a more complex algorithm
-  for (let i = 0; i < Math.min(unassignedCounselorIds.length, camperGroupsWithBuddyCandidates.length); i++) {
-    const camperGroup = camperGroupsWithBuddyCandidates[i].camperGroup;
-    buddyAssignments[unassignedCounselorIds[i]] = typeof camperGroup === "number" ? [camperGroup] : camperGroup;
-  }
-  if (camperGroupsWithBuddyCandidates.length > unassignedCounselorIds.length) {
-    throw Error(`${camperGroupsWithBuddyCandidates.length - unassignedCounselorIds.length} camper groups could not be given a freeplay buddy.`);
-  }
+  const buddyAssignments: Freeplay["buddies"] = {};
+  groupIndexByCounselorId.forEach((groupIndex, counselorId) => {
+    buddyAssignments[counselorId] = camperGroupsWithBuddyCandidates[groupIndex].camperIds;
+  });
 
   return {
     sessionId,

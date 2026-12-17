@@ -3,7 +3,7 @@ import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated } from "firebas
 import { adminDb } from "../config/firebaseAdminConfig";
 import { aggregatePersonDirectoryDocs, createPersonDirectoryDoc, executePersonDirectoryQuery, getPersonDirectoryDoc, updatePersonDirectoryDoc } from "../data/firestore/personDirectory";
 import { FieldValue, Transaction } from "firebase-admin/firestore";
-import { PersonDoc } from "@/data/firestore/types/documents";
+import { batchGetPersonDocs } from "../data/firestore/people";
 import { PersonDirectoryItem } from "@/types/sessions/sessionTypes";
 
 /**
@@ -15,35 +15,28 @@ import { PersonDirectoryItem } from "@/types/sessions/sessionTypes";
  */
 const MAX_ENTRIES_PER_PAGE = 1000;
 
-const onPersonCreated = onDocumentCreated(`/${RootLevelCollection.PEOPLE}/{personId}`, async (event) => {
-  const { personId } = event.params;
-  const personDoc = event.data?.data() as PersonDoc;
-  await adminDb.runTransaction(transaction => appendPersonDirectoryItem(personId, { name: personDoc.name, role: personDoc.role }, transaction));
-});
+// Firestore can deliver these events more than once and out of order, so instead of applying the event's data,
+// every handler makes the directory match the person's current document.
+const onPersonCreated = onDocumentCreated(`/${RootLevelCollection.PEOPLE}/{personId}`, (event) => syncPersonDirectoryEntry(event.params.personId));
+const onPersonUpdated = onDocumentUpdated(`/${RootLevelCollection.PEOPLE}/{personId}`, (event) => syncPersonDirectoryEntry(event.params.personId));
+const onPersonDeleted = onDocumentDeleted(`/${RootLevelCollection.PEOPLE}/{personId}`, (event) => syncPersonDirectoryEntry(event.params.personId));
 
-const onPersonUpdated = onDocumentUpdated(`/${RootLevelCollection.PEOPLE}/{personId}`, async (event) => {
-  const { personId } = event.params;
-  const afterData = event.data?.after.data() as PersonDoc;
-  const directoryItem: PersonDirectoryItem = { name: afterData.name, role: afterData.role };
-
+async function syncPersonDirectoryEntry(personId: string) {
   await adminDb.runTransaction(async (transaction) => {
+    const [person] = await batchGetPersonDocs([Number(personId)], transaction);
     const page = await findPersonDirectoryPage(personId, transaction);
-    if (page === null) {
-      await appendPersonDirectoryItem(personId, directoryItem, transaction);
+    if (!person) {
+      if (page !== null) await updatePersonDirectoryDoc(page, { [personId]: FieldValue.delete() }, transaction);
       return;
     }
-    await updatePersonDirectoryDoc(page, { [personId]: directoryItem }, transaction);
+    const directoryItem: PersonDirectoryItem = { name: person.name, role: person.role };
+    if (page !== null) {
+      await updatePersonDirectoryDoc(page, { [personId]: directoryItem }, transaction);
+      return;
+    }
+    await appendPersonDirectoryItem(personId, directoryItem, transaction);
   });
-});
-
-const onPersonDeleted = onDocumentDeleted(`/${RootLevelCollection.PEOPLE}/{personId}`, async (event) => {
-  const { personId } = event.params;
-  await adminDb.runTransaction(async (transaction) => {
-    const page = await findPersonDirectoryPage(personId, transaction);
-    if (page === null) return;
-    await updatePersonDirectoryDoc(page, { [personId]: FieldValue.delete() }, transaction);
-  });
-});
+}
 
 /** The page that lists the person, or null if none does. */
 async function findPersonDirectoryPage(personId: string, transaction: Transaction): Promise<number | null> {

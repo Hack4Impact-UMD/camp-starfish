@@ -239,7 +239,7 @@ There is **no unit test framework wired up** (no Jest/Vitest config, no `.test.*
 
 ## 11. Known Issues, Risks & Missing Pieces
 
-1. **Unwired generators**: `useGenerateDaysOffSchedule`, `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so days-off schedules, night schedules and freeplays are never created outside the seed script. PDF export works without a freeplay (the freeplay column shows N/A).
+1. **Unwired generators**: `useGenerateDaysOffSchedule`, `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates days-off assignments, night schedules or freeplays (creating a session only adds an empty days-off document). PDF export works without a freeplay (the freeplay column shows N/A).
 2. **Apps Script**: `apps-script/src` is empty, but `src/data/appsScriptService.ts` still wraps sheet-creation functions and `appsscript.json` sets `executionApi.access: "ANYONE"`. `tsc -p apps-script` fails on node_modules typings (the esbuild build is unaffected).
 3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section.
 4. **Rules**: STAFF can write `programAreas` and `posts`; confirm whether that's intended.

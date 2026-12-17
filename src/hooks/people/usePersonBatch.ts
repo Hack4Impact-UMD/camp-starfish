@@ -1,6 +1,6 @@
 import { batchGetPersonDocs } from "@/data/firestore/people";
 import { useQuery } from "@tanstack/react-query";
-import { getUsePersonOptions } from "./usePerson";
+import { getUsePersonOptions } from "@/hooks/people/usePerson";
 
 export default function usePersonBatch(personIds: number[]) {
   return useQuery({
