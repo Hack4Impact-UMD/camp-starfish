@@ -2,7 +2,7 @@ import { AggregateField, AggregateType, CollectionGroup, CollectionReference, Do
 import { isFirebaseError } from "../../types/error";
 import { Collection } from "@/data/firestore/types/collections";
 import { adminDb } from "../../config/firebaseAdminConfig";
-import { DistributiveKeyof, NonEmptyArray } from "@/utils/types/typeUtils";
+import { DistributiveKeyof, NonEmptyArray, objectKeys } from "@/utils/types/typeUtils";
 import { StrictExtract } from "../../../../src/utils/types/typeUtils";
 
 export async function getDoc<DbModelType extends DocumentData>(ref: DocumentReference<DbModelType, DbModelType>, transaction?: Transaction): Promise<DocumentSnapshot<DbModelType, DbModelType>> {
@@ -59,6 +59,7 @@ export async function setDoc<DbModelType extends DocumentData>(ref: DocumentRefe
 
 export async function updateDoc<DbModelType extends DocumentData>(ref: DocumentReference<DbModelType, DbModelType>, data: UpdateData<DbModelType>, instance?: Transaction | WriteBatch): Promise<void> {
   try {
+    if (objectKeys(data).length === 0) return;
     // @ts-expect-error - both Transaction & WriteBatch have a set with the same signature, but TypeScript fails to recognize that
     await (instance ? instance.update(ref, data) : ref.update(data));
   } catch (error: unknown) {
