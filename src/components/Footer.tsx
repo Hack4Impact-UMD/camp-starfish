@@ -1,6 +1,6 @@
 import darkBgLogo from "../assets/logos/darkBgLogo.png";
 import h4ILogo from "../assets/icons/h4ILogo.png";
-import { Anchor, Image } from "@mantine/core";
+import { Anchor, Image, Text } from "@mantine/core";
 import {
   FaFacebook,
   FaInstagram,
@@ -11,17 +11,16 @@ import { ActionIcon } from "@mantine/core";
 
 export default function Footer() {
   return (
-    <div className="w-full h-[280px] bg-camp-primary">
-      <div className="flex pb-[34px] justify-around items-end h-full flex-wrap font-lato">
-        <div className="flex flex-col w-[208px] gap-[24px]">
+    <div className="w-full h-70 bg-blue-8">
+      <div className="flex pb-8.5 justify-around items-end h-full flex-wrap font-lato">
+        <div className="flex flex-col w-52 gap-6">
           <Image
             src={darkBgLogo.src}
-            className="h-[148px]"
             alt="Logo"
             width={222}
             height={214.37}
           />
-          <div className="flex flex-row gap-[12px]">
+          <div className="flex flex-row gap-3">
             <Anchor href="https://www.facebook.com/campstarfish/">
               <ActionIcon color="orange" size="md">
                 <FaFacebook />
@@ -44,61 +43,63 @@ export default function Footer() {
             </Anchor>
           </div>
         </div>
-        <div className="flex flex-col w-[208px]">
-          <p className="mb-[24px] font-bold">Year-Round Office</p>
-          <p className="mb-[24px]">
+        <div className="flex flex-col w-52">
+          <Text className="mb-6 font-bold text-white">Year-Round Office</Text>
+          <Text className="mb-6 text-white">
             873 Main St. Suite 1<br></br>Ashby, MA 01431
-          </p>
-          <p>
+          </Text>
+          <Text className="text-white">
             <span className="font-bold">Phone: </span>978-637-2617
-          </p>
-          <p>
+          </Text>
+          <Text className="text-white">
             <span className="font-bold">Fax: </span>978-849-5004
-          </p>
-          <p>
+          </Text>
+          <Text className="text-white">
             <span className="font-bold">Email: </span>
-            <a
-              href={`mailto:${"info@campstarfish.org"}`}
-              className="hover:underline"
+            <Anchor
+              href="mailto:info@campstarfish.org"
+              underline="hover"
             >
               info@campstarfish.org
-            </a>
-          </p>
+            </Anchor>
+          </Text>
         </div>
-        <div className="flex flex-col w-[208px]">
-          <p className="mb-[24px] font-bold">Summer Office</p>
-          <p className="mb-[24px]">
+        <div className="flex flex-col w-52">
+          <Text className="mb-6 font-bold text-white">Summer Office</Text>
+          <Text className="mb-6 text-white">
             12 Camp Monomonac Rd.,<br></br>Rindge, NH 03461
-          </p>
-          <p>
+          </Text>
+          <Text className="text-white">
             <span className="font-bold">Phone: </span>603-899-9590
-          </p>
-          <p>
+          </Text>
+          <Text className="text-white">
             <span className="font-bold">Fax: </span>978-849-5004
-          </p>
-          <p>
-            <span className="font-bold">Email: </span>
-            <a
+          </Text>
+          <Text className="text-white">
+            <span className="font-bold ">Email: </span>
+            <Anchor
               href={`mailto:${"info@campstarfish.org"}`}
-              className="hover:underline"
+              underline="hover"
             >
               info@campstarfish.org
-            </a>
-          </p>
+            </Anchor>
+          </Text>
         </div>
         <Anchor
           href="https://umd.hack4impact.org/ourwork/camp-starfish"
           target="_blank"
+          underline="always"
         >
-          <div className="flex flex-row justify-center items-end gap-[12px]">
-            <p>
-              Built By<br></br>Hack4Impact-UMD
-            </p>{" "}
+          <div className="flex flex-col justify-center items-end gap-xs">
+            <Text className="text-right">
+              Built By<br/>Hack4Impact-UMD
+            </Text>
             <Image
               src={h4ILogo.src}
               alt="Hack4Impact-UMD Logo"
               width={40}
               height={40}
+              className="w-10 h-10"
             />
           </div>
         </Anchor>

@@ -155,13 +155,9 @@ export default function RootLayout({
           .join(" ")} antialiased w-full min-h-screen flex flex-col`}
       >
         <Providers>
-          <div className="w-full">
-            <Navbar />
-          </div>
+          <Navbar />
           <div className="flex flex-col grow w-full bg-neutral-1">{children}</div>
-          <div className="w-full">
-            <Footer />
-          </div>
+          <Footer />
           {getEnvironment() === 'development' && <TanStackDevtools
             plugins={[
               {

@@ -1,6 +1,6 @@
 "use client";
 
-import DirectoryTableView from "./DirectoryTableView";
+import AttendeesTable from "@/features/sessions/attendees/components/AttendeesTable/AttendeesTable";
 import { useParams } from "next/navigation";
 import { Params } from "next/dist/server/request/params";
 
@@ -8,7 +8,7 @@ interface SessionRouteParams extends Params {
   sessionId: string;
 }
 
-export default function DirectoryPage() {
+export default function SessionAttendeesRoute() {
   const { sessionId } = useParams<SessionRouteParams>();
-  return <DirectoryTableView sessionId={sessionId} />;
+  return <AttendeesTable sessionId={sessionId} />;
 }

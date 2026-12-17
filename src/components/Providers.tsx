@@ -1,6 +1,6 @@
 "use client";
 
-import AuthProvider from "@/auth/AuthProvider";
+import AuthProvider from "@/features/auth/AuthProvider";
 import { queryClient } from "@/config/query";
 import theme from "@/styles/theme";
 import { MantineProvider } from "@mantine/core";

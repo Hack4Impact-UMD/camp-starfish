@@ -1,11 +1,11 @@
-import { AuthProvider, GoogleAuthProvider, OAuthProvider, signInWithPopup } from "firebase/auth";
-import { FirebaseError } from "firebase/app";
 import { auth } from "@/config/firebase";
+import { FirebaseError } from "firebase/app";
+import { AuthProvider, signInWithPopup } from "firebase/auth";
 
 // Closing the popup (or opening a second one) isn't an error worth showing
 const POPUP_DISMISSED_CODES = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"];
 
-async function signInWithProviderPopup(provider: AuthProvider) {
+export async function signInWithProviderPopup(provider: AuthProvider) {
   try {
     return await signInWithPopup(auth, provider);
   } catch (error: unknown) {
@@ -17,16 +17,4 @@ async function signInWithProviderPopup(provider: AuthProvider) {
     }
     throw Error("An unexpected error occurred");
   }
-}
-
-export async function signInWithGooglePopup() {
-  return signInWithProviderPopup(new GoogleAuthProvider());
-}
-
-export async function signInWithMicrosoftPopup() {
-  return signInWithProviderPopup(new OAuthProvider("microsoft.com"));
-}
-
-export async function signOut() {
-  await auth.signOut();
 }

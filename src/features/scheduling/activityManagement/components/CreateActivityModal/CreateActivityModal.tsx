@@ -1,7 +1,7 @@
 import useCreateActivity, {
   CreateBundleActivityRequestSchema,
   CreateJamboreeActivityRequestSchema,
-} from "@/features/sessions/sections/useCreateActivity";
+} from "@/features/sessions/sections/hooks/useCreateActivity";
 import { sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
 import { AGE_GROUPS, AgeGroup } from "@/types/sessions/sessionTypes";
 import { Button, Radio, Select, Textarea, TextInput } from "@mantine/core";
