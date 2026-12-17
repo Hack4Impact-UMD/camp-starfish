@@ -7,6 +7,8 @@ import { useMutation } from "@tanstack/react-query";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
 import { getUseFreeplayListOptions } from "@/hooks/freeplays/useFreeplayList";
 import { postListQueryOptions } from "@/hooks/posts/usePostList";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import { objectKeys } from "@/utils/types/typeUtils";
 
 interface UseGenerateFreeplayScheduleRequest {
   sessionId: string;
@@ -133,31 +135,31 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
     unassignedStaffIds = unassignedStaffIds.slice(1);
   }
 
-  const campersByBunk: { [bunkNum: number]: number[] } = groupBy(camperIds, camperId => campersById[camperId].bunk);
-  let ungroupedBunkNums = Object.keys(campersByBunk).map(bunkNum => Number(bunkNum));
-  const numBunks = ungroupedBunkNums.length;
+  const campersByBunk: { [bunkId: UUIDV4]: number[] } = groupBy(camperIds, camperId => campersById[camperId].bunkId);
+  let ungroupedBunkIds = objectKeys(campersByBunk);
+  const numBunks = ungroupedBunkIds.length;
   const numExtraCampers = unassignedCamperIds.length - unassignedAdminIds.length - unassignedStaffIds.length;
   const numExtraCampersToGroupPerBunk = Math.floor(numExtraCampers / numBunks);
   const numBunksWithAdditionalCamperToGroup = numExtraCampers % numBunks;
   const camperGroups: (number | number[])[] = [];
   for (let i = 0; i < numBunks; i++) {
-    const bunkIndex = Math.floor(Math.random() * ungroupedBunkNums.length);
-    const bunkNum = ungroupedBunkNums[bunkIndex];
-    ungroupedBunkNums = ungroupedBunkNums.filter((_, i) => i !== bunkIndex);
+    const bunkIndex = Math.floor(Math.random() * ungroupedBunkIds.length);
+    const bunkId = ungroupedBunkIds[bunkIndex];
+    ungroupedBunkIds = ungroupedBunkIds.filter((_, i) => i !== bunkIndex);
     if (i >= numExtraCampers) {
-      campersByBunk[bunkNum].forEach(camperId => camperGroups.push(camperId));
+      campersByBunk[bunkId].forEach(camperId => camperGroups.push(camperId));
       continue;
     }
     const numCampersInGroup = numExtraCampersToGroupPerBunk + (i < numBunksWithAdditionalCamperToGroup ? 1 : 0);
     const bunkGroup: number[] = [];
     for (let j = 0; j < numCampersInGroup; j++) {
-      const camperIndex = Math.floor(Math.random() * campersByBunk[bunkNum].length);
-      const camperId = campersByBunk[bunkNum][camperIndex];
-      campersByBunk[bunkNum] = campersByBunk[bunkNum].filter((_, i) => i !== camperIndex);
+      const camperIndex = Math.floor(Math.random() * campersByBunk[bunkId].length);
+      const camperId = campersByBunk[bunkId][camperIndex];
+      campersByBunk[bunkId] = campersByBunk[bunkId].filter((_, i) => i !== camperIndex);
       bunkGroup.push(camperId);
     }
     camperGroups.push(bunkGroup);
-    campersByBunk[bunkNum].forEach(camperId => camperGroups.push(camperId));
+    campersByBunk[bunkId].forEach(camperId => camperGroups.push(camperId));
   }
 
   const buddyAssignments: Freeplay["buddies"] = {};
@@ -204,5 +206,5 @@ function areAttendeesInSameBunk(attendee1: Attendee, attendee2: Attendee) {
   if (attendee1.role === "ADMIN" || attendee2.role === "ADMIN") {
     return false;
   }
-  return attendee1.bunk === attendee2.bunk;
+  return attendee1.bunkId === attendee2.bunkId;
 }

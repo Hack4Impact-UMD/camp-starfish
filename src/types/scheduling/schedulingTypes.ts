@@ -64,7 +64,7 @@ export interface IndividualActivityAssignments {
   adminIds: number[];
 }
 export interface BunkActivityAssignments {
-  bunkNums: number[];
+  bunkIds: UUIDV4[];
   adminIds: number[];
 }
 export type ActivityAssignments = IndividualActivityAssignments | BunkActivityAssignments;
@@ -82,5 +82,5 @@ export type BaseActivityPreferences = {
   blocks: Record<UUIDV4, BlockActivityPreferences>;
 };
 export interface IndividualActivityPreferences extends BaseActivityPreferences { type: "BUNDLE" | "NON-BUNK-JAMBO"; blocks: Record<UUIDV4, IndividualBlockActivityPreferences>; };
-export interface BunkActivityPreferences extends BaseActivityPreferences { type: "BUNK-JAMBO"; blocks: Record<UUIDV4, IndividualBlockActivityPreferences>; };
+export interface BunkActivityPreferences extends BaseActivityPreferences { type: "BUNK-JAMBO"; blocks: Record<UUIDV4, BunkBlockActivityPreferences>; };
 export type ActivityPreferences = IndividualActivityPreferences | BunkActivityPreferences;

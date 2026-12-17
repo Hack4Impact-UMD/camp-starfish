@@ -1,17 +1,18 @@
 import { AGE_GROUPS } from "@/types/sessions/sessionTypes";
+import { UUIDV4Schema } from "@/types/utils/idTypes";
 import z from "zod";
 
 const CreateCamperAttendeeRequestSchema = z.object({
   attendeeId: z.number().min(1),
   role: z.literal("CAMPER"),
   ageGroup: z.enum(AGE_GROUPS),
-  bunk: z.number().min(1),
+  bunkId: UUIDV4Schema,
 })
 
 const CreateStaffAttendeeRequestSchema = z.object({
   attendeeId: z.number().min(1),
   role: z.literal("STAFF"),
-  bunk: z.number().min(1),
+  bunkId: UUIDV4Schema,
   isLeadBunkCounselor: z.boolean()
 });
 

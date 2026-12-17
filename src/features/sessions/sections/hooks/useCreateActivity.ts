@@ -84,7 +84,7 @@ async function createActivity(req: CreateActivityRequest) {
       }
       await updateSectionScheduleDoc(sessionId, sectionId, {
         [`blocks.${blockId}.activities.${uuidv4()}`]: isBunkJamboreeSectionSchedule(sectionSchedule) ? {
-          bunkNums: [],
+          bunkIds: [],
           adminIds: [],
           ...rest,
         } satisfies BunkJamboreeActivityWithAssignments : {

@@ -6,7 +6,7 @@ import { TanstackQueryFirestorePageParam } from "../types/tanstackQueryTypes";
 import { listBunkDocs } from "@/data/firestore/bunks";
 import { flattenFirestoreInfiniteData } from "../utils";
 
-export function getUseBunkListOptions(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<BunkDoc> = {}, enabled: boolean = true) {
+export function bunkListQueryOptions(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<BunkDoc> = {}, enabled: boolean = true) {
   return infiniteQueryOptions({
     queryKey: ['sessions', sessionId, 'bunks', firestoreQueryOptions],
     queryFn: enabled ? (async ({ pageParam, client }) => {
@@ -21,7 +21,7 @@ export function getUseBunkListOptions(sessionId: string, firestoreQueryOptions: 
         }
       }
       const bunksPage = await listBunkDocs(sessionId, updatedQueryOptions);
-      bunksPage.docs.forEach((bunk: Bunk) => client.setQueryData(['sessions', sessionId, 'bunks', bunk.bunkNum], bunk))
+      bunksPage.docs.forEach((bunk: Bunk) => client.setQueryData(['sessions', sessionId, 'bunks', bunk.bunkId], bunk))
       return bunksPage;
     }) : skipToken,
     initialPageParam: undefined as TanstackQueryFirestorePageParam<BunkDoc> | undefined,
@@ -32,5 +32,5 @@ export function getUseBunkListOptions(sessionId: string, firestoreQueryOptions: 
 }
 
 export default function useBunkList(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<BunkDoc> = {}, enabled: boolean = true) {
-  return useInfiniteQuery(getUseBunkListOptions(sessionId, firestoreQueryOptions, enabled));
+  return useInfiniteQuery(bunkListQueryOptions(sessionId, firestoreQueryOptions, enabled));
 }

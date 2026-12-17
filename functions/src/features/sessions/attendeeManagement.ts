@@ -69,7 +69,7 @@ function createAttendeeDocs(attendeeRequests: CreateAttendeeRequest[], peopleByI
     if (person.role === "CAMPER" && attendeeRequest.role === "CAMPER") {
       return createAttendeeDoc(person.id, sessionId, {
         ageGroup: attendeeRequest.ageGroup,
-        bunk: attendeeRequest.bunk,
+        bunkId: attendeeRequest.bunkId,
         isOptedOutFromSwim: false,
         level: 1,
         role: "CAMPER",
@@ -83,7 +83,7 @@ function createAttendeeDocs(attendeeRequests: CreateAttendeeRequest[], peopleByI
       } satisfies CamperAttendeeDoc, transaction);
     } else if (person.role === "STAFF" && attendeeRequest.role === "STAFF") {
       return createAttendeeDoc(person.id, sessionId, {
-        bunk: attendeeRequest.bunk,
+        bunkId: attendeeRequest.bunkId,
         isLeadBunkCounselor: attendeeRequest.isLeadBunkCounselor,
         role: "STAFF",
         snapshot: {
@@ -137,7 +137,7 @@ function addAttendeesToBundleActivityPreferences(sectionSchedule: BundleSectionS
 
 function addAttendeesToBunkJamboreeActivityPreferences(sectionSchedule: BunkJamboreeSectionSchedule, activityPreferences: ActivityPreferences, attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[]): UpdateData<ActivityPreferencesDoc> {
   const updates: UpdateData<ActivityPreferencesDoc> = {};
-  const bunkIds = uniqueArray(attendeeRequests.map(att => att.bunk));
+  const bunkIds = uniqueArray(attendeeRequests.map(att => att.bunkId));
   for (const blockId of objectKeys(sectionSchedule.blocks)) {
     for (const bunkId of bunkIds) {
       if (bunkId in activityPreferences.blocks[blockId]) continue;

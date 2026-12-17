@@ -201,7 +201,7 @@ export function generateBunkJamboreeActivities(): Record<string, BunkJamboreeAct
     name: faker.lorem.words({ min: 2, max: 5 }),
     description: faker.lorem.words({ min: 5, max: 20 }),
     adminIds: [],
-    bunkNums: []
+    bunkIds: []
   } satisfies BunkJamboreeActivityWithAssignments]))
 }
 

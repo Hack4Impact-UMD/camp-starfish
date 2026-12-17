@@ -3,6 +3,7 @@ import { isAdminAttendee, isCamperAttendee, isStaffAttendee } from "@/types/sess
 import { AdminAttendee, Attendee, Bunk, CamperAttendee, CounselorAttendee, Freeplay, StaffAttendee } from "@/types/sessions/sessionTypes";
 import { getFullName } from "@/types/people/personUtils";
 import { toRecord } from "@/utils/data/toRecord";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
 export function canBeAssignedToIndividualActivityAssignments(attendee: Attendee, assignments: IndividualActivityAssignments) {
   const attendeeIds = getAttendeeIdsFromIndividualActivityAssignments(assignments);
@@ -21,18 +22,18 @@ export function getCounelorIdsFromIndividualActivityAssignments(assignments: Ind
   return [...assignments.staffIds, ...assignments.adminIds];
 }
 
-export function canBeAssignedToBunkAssignments(assignee: Bunk, assignments: BunkActivityAssignments, bunksByBunkNum: { [bunkNum: number]: Bunk; }, bunkMembersById: { [bunkMemberId: number]: StaffAttendee | CamperAttendee }): boolean
-export function canBeAssignedToBunkAssignments(assignee: AdminAttendee, assignments: BunkActivityAssignments, bunksByBunkNum: { [bunkNum: number]: Bunk; }): boolean
-export function canBeAssignedToBunkAssignments(assignee: AdminAttendee | Bunk, assignments: BunkActivityAssignments, bunksByBunkNum: { [bunkNum: number]: Bunk; }, bunkMembersById?: { [bunkMemberId: number]: StaffAttendee | CamperAttendee }): boolean {
-  const attendeeIds = getAttendeeIdsFromBunkAssignments(assignments, bunksByBunkNum);
-  const counselorIds = getCounselorIdsFromBunkAssignments(assignments, bunksByBunkNum);
+export function canBeAssignedToBunkAssignments(assignee: Bunk, assignments: BunkActivityAssignments, bunksById: { [bunkId: UUIDV4]: Bunk; }, bunkMembersById: { [bunkMemberId: number]: StaffAttendee | CamperAttendee }): boolean
+export function canBeAssignedToBunkAssignments(assignee: AdminAttendee, assignments: BunkActivityAssignments, bunksById: { [bunkId: UUIDV4]: Bunk; }): boolean
+export function canBeAssignedToBunkAssignments(assignee: AdminAttendee | Bunk, assignments: BunkActivityAssignments, bunksById: { [bunkId: UUIDV4]: Bunk; }, bunkMembersById?: { [bunkMemberId: number]: StaffAttendee | CamperAttendee }): boolean {
+  const attendeeIds = getAttendeeIdsFromBunkAssignments(assignments, bunksById);
+  const counselorIds = getCounselorIdsFromBunkAssignments(assignments, bunksById);
   if ('attendeeId' in assignee) {
     return assignee.snapshot.nonoList.every((id) => !attendeeIds.includes(id)) || assignee.snapshot.yesyesList.every((id) => !counselorIds.includes(id));
   } else if (!bunkMembersById) {
     throw Error("Missing bunkMembersById field when checking if bunk can be assigned to bunk activity assignments.");
   };
-  return assignments.bunkNums.every((bunkNum: number) => {
-    const bunk = bunksByBunkNum[bunkNum];
+  return assignments.bunkIds.every((bunkId: UUIDV4) => {
+    const bunk = bunksById[bunkId];
     return bunk.camperIds.every((camperId: number) => {
       const camper = bunkMembersById[camperId] as CamperAttendee;
       return camper.snapshot.nonoList.every((id) => !attendeeIds.includes(id));
@@ -43,15 +44,15 @@ export function canBeAssignedToBunkAssignments(assignee: AdminAttendee | Bunk, a
   })
 }
 
-export function getAttendeeIdsFromBunkAssignments(assignments: BunkActivityAssignments, bunksByBunkNum: { [bunkNum: number]: Bunk }) {
+export function getAttendeeIdsFromBunkAssignments(assignments: BunkActivityAssignments, bunksById: { [bunkId: UUIDV4]: Bunk }) {
   const attendeeIds = [...assignments.adminIds];
-  assignments.bunkNums.forEach((bunkNum: number) => attendeeIds.push(...bunksByBunkNum[bunkNum].camperIds, ...bunksByBunkNum[bunkNum].counselorIds));
+  assignments.bunkIds.forEach((bunkId: UUIDV4) => attendeeIds.push(...bunksById[bunkId].camperIds, ...bunksById[bunkId].counselorIds));
   return attendeeIds;
 }
 
-export function getCounselorIdsFromBunkAssignments(assignments: BunkActivityAssignments, bunksByBunkNum: { [bunkNum: number]: Bunk }) {
+export function getCounselorIdsFromBunkAssignments(assignments: BunkActivityAssignments, bunksById: { [bunkId: UUIDV4]: Bunk }) {
   const attendeeIds = [...assignments.adminIds];
-  assignments.bunkNums.forEach((bunkNum: number) => attendeeIds.push(...bunksByBunkNum[bunkNum].counselorIds));
+  assignments.bunkIds.forEach((bunkId: UUIDV4) => attendeeIds.push(...bunksById[bunkId].counselorIds));
   return attendeeIds;
 }
 
@@ -78,20 +79,13 @@ export function getAttendeesById<T extends Attendee>(attendees: T[]): Record<num
   return attendeesById;
 }
 
-export function groupAttendeesByBunk<T extends Attendee>(attendees: T[]): Record<number, T[]> {
-  const attendeesByBunk: Record<number, T[]> = {};
+export function groupAttendeesByBunk<T extends CamperAttendee | StaffAttendee>(attendees: T[]): Record<UUIDV4, T[]> {
+  const attendeesByBunk: Record<UUIDV4, T[]> = {};
   attendees.forEach(attendee => {
-    if (isAdminAttendee(attendee)) {
-      if (!attendeesByBunk[-1]) {
-        attendeesByBunk[-1] = [];
-      }
-      attendeesByBunk[-1].push(attendee);
-      return;
+    if (!attendeesByBunk[attendee.bunkId]) {
+      attendeesByBunk[attendee.bunkId] = [];
     }
-    if (!attendeesByBunk[attendee.bunk]) {
-      attendeesByBunk[attendee.bunk] = [];
-    }
-    attendeesByBunk[attendee.bunk].push(attendee);
+    attendeesByBunk[attendee.bunkId].push(attendee);
   });
   return attendeesByBunk;
 }

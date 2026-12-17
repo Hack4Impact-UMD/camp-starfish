@@ -16,21 +16,36 @@ import { Button, NumberInput, Select, Table } from "@mantine/core";
 import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { useMemo } from "react";
 import { Name } from "@/types/people/personTypes";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useSuspenseInfiniteQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
+import { toRecord } from "@/utils/data/toRecord";
 
 interface InputCamperDataTableRow {
   camperId: number;
   name: Name;
   ageGroup: AgeGroup | undefined;
-  bunk: number | undefined;
+  bunkId: UUIDV4 | undefined;
 }
 
-export default function InputCamperDataScreen() {
+interface InputCamperDataScreenProps {
+  sessionId: string;
+}
+
+export default function InputCamperDataScreen(props: InputCamperDataScreenProps) {
+  const { sessionId } = props;
+
   const additionalCamperData = useAdditionalCamperData();
   const { prevStep, nextStep, setAgeGroup, setBunk } =
     useAddAttendeesModalActions();
 
   const personDirectoryQuery = useSuspenseQuery(personDirectoryQueryOptions());
+  // @ts-expect-error - sessionId is never undefined
+  const bunks = useSuspenseInfiniteQuery(bunkListQueryOptions(sessionId));
+  const bunksByNum = toRecord(bunks.data, bunk => bunk.bunkNum)
 
   const data: InputCamperDataTableRow[] = useMemo(() => {
     const camperIds = objectKeysAsNumbers(additionalCamperData);
@@ -38,7 +53,7 @@ export default function InputCamperDataScreen() {
       camperId,
       name: personDirectoryQuery.data[camperId].name,
       ageGroup: additionalCamperData[camperId].ageGroup,
-      bunk: additionalCamperData[camperId].bunk,
+      bunkId: additionalCamperData[camperId].bunkId,
     }));
   }, [personDirectoryQuery.data, additionalCamperData]);
 
@@ -62,17 +77,17 @@ export default function InputCamperDataScreen() {
           />
         ),
       }),
-      columnHelper.accessor("bunk", {
+      columnHelper.accessor("bunkId", {
         header: "Bunk",
         cell: ({ cell, row }) => (
           <NumberInput
             value={cell.getValue()}
-            onChange={(val) => setBunk(row.original.camperId, Number(val))}
+            onChange={(val) => setBunk(row.original.camperId, bunksByNum[Number(val)].bunkId)}
           />
         ),
       }),
     ];
-  }, [setAgeGroup, setBunk]);
+  }, [setAgeGroup, setBunk, bunksByNum]);
 
   const table = useReactTable({
     data,

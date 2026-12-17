@@ -4,6 +4,7 @@ import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import { StaffAttendee, AdminAttendee, Session, CounselorAttendee, DaysOffSchedule } from "@/types/sessions/sessionTypes";
 import { groupBy } from "@/utils/data/groupBy";
 import shuffle from "@/utils/data/shuffle";
+import { objectKeys } from "@/utils/types/typeUtils";
 import { useMutation } from "@tanstack/react-query";
 import { Moment } from "moment";
 
@@ -61,7 +62,7 @@ export function generateDaysOffSchedule(req: GenerateDaysOffScheduleRequest): Da
         throw Error("Unknown counselor role");
     }
   }
-  const staffByBunk = groupBy(staff, staff => staff.bunk);
+  const staffByBunk = groupBy(staff, staff => staff.bunkId);
 
   const daysOffByWeek = groupBy(daysOffInSession, day => day.week());
   if (session.startDate.day() !== session.startDate.clone().startOf('week').day()) {
@@ -78,7 +79,7 @@ export function generateDaysOffSchedule(req: GenerateDaysOffScheduleRequest): Da
     if (daysOffInWeek.length === 0) {
       throw Error("No days off in week");
     }
-    const counselorAssignmentOrder: number[] = shuffle([-1, ...Object.keys(staffByBunk).map(bunk => Number(bunk))]).flatMap(bunkNum => bunkNum === -1 ? shuffle(admins.map(admin => admin.attendeeId)) : shuffle(staffByBunk[bunkNum].map(staff => staff.attendeeId)));
+    const counselorAssignmentOrder: number[] = [...shuffle(admins.map(admin => admin.attendeeId)), ...objectKeys(staffByBunk).flatMap(bunkId => shuffle(staffByBunk[bunkId].map(staff => staff.attendeeId)))]
     let dayInWeekIndex = 0;
     while (counselorAssignmentOrder.length !== 0) {
       const counselorId = Number(counselorAssignmentOrder.shift());

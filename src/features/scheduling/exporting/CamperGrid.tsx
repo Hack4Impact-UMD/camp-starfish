@@ -1,4 +1,5 @@
 import {
+  Bunk,
   CamperAttendee,
   Freeplay,
   StaffAttendee,
@@ -12,6 +13,7 @@ import {
   isBunkJamboreeBlock,
 } from "@/types/scheduling/schedulingTypeGuards";
 import { getBlockIndexFromNum, getBlocksInOrder } from "@/types/scheduling/schedulingUtils";
+import { toRecord } from "@/utils/data/toRecord";
 
 const styles = StyleSheet.create({
   page: {
@@ -145,13 +147,14 @@ interface CamperGridProps {
   freeplay: Freeplay;
   campers: CamperAttendee[];
   staff: StaffAttendee[];
+  bunks: Bunk[];
 }
 
 export default function CamperGrid(props: CamperGridProps) {
-  const { schedule, freeplay, campers, staff } = props;
+  const { schedule, freeplay, campers, staff, bunks } = props;
 
   campers.sort((a, b) => {
-    if (a.bunk === b.bunk) {
+    if (a.bunkId === b.bunkId) {
       if (
         getFullName(a.snapshot.name).localeCompare(
           getFullName(b.snapshot.name),
@@ -163,8 +166,10 @@ export default function CamperGrid(props: CamperGridProps) {
         getFullName(b.snapshot.name),
       );
     }
-    return a.bunk - b.bunk;
+    return a.bunkId.localeCompare(b.bunkId);
   });
+
+  const bunksById = toRecord(bunks, (bunk) => bunk.bunkId);
 
   return (
     <View>
@@ -197,7 +202,7 @@ export default function CamperGrid(props: CamperGridProps) {
           return (
             <View key={camper.attendeeId} style={styles.row}>
               <View style={styles.compactBunkCell}>
-                <Text>{camper.bunk}</Text>
+                <Text>{bunksById[camper.bunkId].bunkNum}</Text>
               </View>
 
               <View style={styles.compactDataCell}>
@@ -206,7 +211,7 @@ export default function CamperGrid(props: CamperGridProps) {
               {getBlocksInOrder(schedule.blocks).map(([_blockId, block], i) => {
                 const activity = isBunkJamboreeBlock(block)
                   ? Object.values(block.activities).find((act) =>
-                      act.bunkNums.includes(camper.bunk),
+                      act.bunkIds.includes(camper.bunkId),
                     )
                   : Object.values(block.activities).find((act) =>
                       act.camperIds.includes(camper.attendeeId),

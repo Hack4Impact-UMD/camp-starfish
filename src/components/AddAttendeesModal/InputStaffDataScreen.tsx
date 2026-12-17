@@ -15,12 +15,15 @@ import { Button, Checkbox, NumberInput, Table } from "@mantine/core";
 import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { useMemo } from "react";
 import { Name } from "@/types/people/personTypes";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import { toRecord } from "@/utils/data/toRecord";
+import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
 
 interface InputStaffTableRow {
   stafferId: number;
   name: Name;
-  bunk: number | undefined;
+  bunkId: UUIDV4 | undefined;
   isLeadBunkCounselor: boolean;
 }
 
@@ -31,12 +34,16 @@ export default function InputStaffDataScreen() {
 
   const personDirectoryQuery = useSuspenseQuery(personDirectoryQueryOptions());
 
+  // @ts-expect-error - sessionId is never undefined
+  const bunks = useSuspenseInfiniteQuery(bunkListQueryOptions(sessionId));
+  const bunksByNum = toRecord(bunks.data, bunk => bunk.bunkNum)
+
   const data = useMemo(() => {
     const staffIds = objectKeysAsNumbers(additionalStaffData);
     return staffIds.map((stafferId) => ({
       stafferId,
       name: personDirectoryQuery.data[stafferId].name,
-      bunk: additionalStaffData[stafferId].bunk,
+      bunkId: additionalStaffData[stafferId].bunkId,
       isLeadBunkCounselor: additionalStaffData[stafferId].isLeadBunkCounselor,
     }));
   }, [additionalStaffData, personDirectoryQuery.data]);
@@ -49,13 +56,13 @@ export default function InputStaffDataScreen() {
     return [
       columnHelper.accessor("stafferId", { header: "ID" }),
       columnHelper.accessor((row) => getFullName(row.name), { header: "Name" }),
-      columnHelper.accessor("bunk", {
+      columnHelper.accessor("bunkId", {
         header: "Bunk",
         cell: ({ cell, row }) => (
           <NumberInput
             key={cell.id}
             value={cell.getValue()}
-            onChange={(val) => setBunk(row.original.stafferId, Number(val))}
+            onChange={(val) => setBunk(row.original.stafferId, bunksByNum[Number(val)].bunkId)}
           />
         ),
       }),
@@ -75,7 +82,7 @@ export default function InputStaffDataScreen() {
         ),
       }),
     ];
-  }, [setBunk, setIsLeadBunkCounselor]);
+  }, [setBunk, setIsLeadBunkCounselor, bunksByNum]);
 
   const table = useReactTable({
     data,

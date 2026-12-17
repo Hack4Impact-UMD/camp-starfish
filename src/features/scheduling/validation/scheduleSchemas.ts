@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isMoment, Moment } from "moment";
 import { AGE_GROUPS } from "@/types/sessions/sessionTypes";
 
-const ids = z.array(z.number().int());
+const ids = z.uuidv4();
 const baseActivity = {
   name: z.string(),
   description: z.string(),
@@ -17,7 +17,7 @@ const bundleActivity = z.object({
 });
 const bunkActivity = z.object({
   ...baseActivity,
-  bunkNums: ids,
+  bunkIds: ids,
   adminIds: ids,
 });
 const block = <T extends z.ZodType>(activity: T) =>

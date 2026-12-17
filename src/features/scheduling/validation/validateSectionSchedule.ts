@@ -29,6 +29,8 @@ import {
   OCP_SWIM_BLOCK_IDS,
   SWIM_PROGRAM_AREA_ID,
 } from "@/features/scheduling/validation/constants";
+import { toRecord } from "@/utils/data/toRecord";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
 export interface ValidateSectionScheduleInput {
   schedule: SectionSchedule;
@@ -53,6 +55,7 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
     })));
   }
 
+  const bunksById = toRecord(bunks, bunk => bunk.bunkId);
   const people = getAttendeesById(attendees);
   const counselors = attendees.filter((a) => a.role !== "CAMPER");
   const relationships = relationshipPairs(counselors);
@@ -108,7 +111,7 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
       excusedFromBlock: block.periodsOff.includes(id) || counselorsOffOnBlockDate.has(id),
     });
     const placements = new Map<number, string[]>();
-    const bunkPlacements = new Map<number, string[]>();
+    const bunkPlacements = new Map<UUIDV4, string[]>();
     const areas = new Set<string>();
 
     for (const [activityId, activity] of Object.entries(block.activities)) {
@@ -165,28 +168,27 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
         }
       }
 
-      if ("bunkNums" in activity) {
+      if ("bunkIds" in activity) {
         const seen = new Set<number>();
 
-        for (const num of activity.bunkNums) {
-          if (seen.has(num)) {
-            add("DUPLICATE_ASSIGNMENT", `Bunk ${num} is repeated in ${activity.name}.`, { ...context, bunkNum: num });
+        for (const bunkId of activity.bunkIds) {
+          const bunk = bunksById[bunkId];
+          if (seen.has(bunkId)) {
+            add("DUPLICATE_ASSIGNMENT", `Bunk ${bunk.bunkNum} is repeated in ${activity.name}.`, { ...context, bunkId });
             continue;
           }
 
-          seen.add(num);
-
-          const bunk = bunks.find((b) => b.bunkNum === num);
+          seen.add(bunkId);
 
           if (!bunk) {
-            add("UNKNOWN_BUNK", `Unknown bunk ${num}.`, {
+            add("UNKNOWN_BUNK", `Unknown bunk.`, {
               ...context,
-              bunkNum: num,
+              bunkId,
             });
             continue;
           }
 
-          bunkPlacements.set(num, [ ...(bunkPlacements.get(num) ?? []), activityId, ]);
+          bunkPlacements.set(bunkId, [ ...(bunkPlacements.get(bunkId) ?? []), activityId, ]);
           assign(bunk.camperIds, "CAMPER", true);
           assign(bunk.counselorIds, "STAFF", true);
         }
@@ -311,14 +313,14 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
 
     if (schedule.type === "BUNK-JAMBO") {
       for (const bunk of bunks) {
-        const slots = bunkPlacements.get(bunk.bunkNum) ?? [];
+        const slots = bunkPlacements.get(bunk.bunkId) ?? [];
 
         if (!slots.length) {
-          add("BUNK_MISSING_ACTIVITY", `Bunk ${bunk.bunkNum} has no activity.`, { blockId, bunkNum: bunk.bunkNum });
+          add("BUNK_MISSING_ACTIVITY", `Bunk ${bunk.bunkNum} has no activity.`, { blockId, bunkId: bunk.bunkId });
         }
 
         if (slots.length > 1) {
-          add("BUNK_ACTIVITY_COLLISION", `Bunk ${bunk.bunkNum} has multiple activities.`, { blockId, bunkNum: bunk.bunkNum, activityIds: slots });
+          add("BUNK_ACTIVITY_COLLISION", `Bunk ${bunk.bunkNum} has multiple activities.`, { blockId, bunkId: bunk.bunkId, activityIds: slots });
         }
       }
     }

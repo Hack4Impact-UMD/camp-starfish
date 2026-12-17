@@ -1,5 +1,5 @@
 import { StaffAttendee, CamperAttendee, AdminAttendee, Attendee, DaysOffSchedule, Section } from "@/types/sessions/sessionTypes";
-import { ActivityPreferences, BundleSectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { BundleSectionSchedule, IndividualActivityPreferences } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToIndividualActivityAssignments, getYesYesListGroups } from "./schedulingUtils";
 import { getBlocksInOrder } from "@/types/scheduling/schedulingUtils";
@@ -10,7 +10,7 @@ import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
 
 interface GenerateBundleScheduleRequest {
   attendees: Attendee[];
-  camperActivityPreferences: ActivityPreferences;
+  camperActivityPreferences: IndividualActivityPreferences;
   currentSchedule: BundleSectionSchedule;
   daysOffSchedule: DaysOffSchedule;
   section: Section;

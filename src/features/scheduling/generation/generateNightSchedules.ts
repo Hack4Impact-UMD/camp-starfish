@@ -1,12 +1,13 @@
 import { MIN_COUNSELORS_ON_DUTY, MIN_NIGHT_BUNK_DUTY } from "@/features/scheduling/validation/constants";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
-import { getUseBunkListOptions } from "@/hooks/bunks/useBunkList";
+import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
 import { getUseDaysOffScheduleOptions } from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import { Bunk, DaysOffSchedule, NightSchedule, NightSchedulePosition, Session } from "@/types/sessions/sessionTypes";
+import { UUIDV4 } from "@/types/utils/idTypes";
 import shuffle from "@/utils/data/shuffle";
 import { objectKeysAsNumbers } from "@/utils/stringUtils";
-import { StrictExtract } from "@/utils/types/typeUtils";
+import { objectKeys, StrictExtract } from "@/utils/types/typeUtils";
 import { useMutation } from "@tanstack/react-query";
 
 interface UseGenerateNightSchedulesRequest {
@@ -19,7 +20,7 @@ export function useGenerateNightSchedules() {
       const { sessionId } = req;
       const session = await client.ensureQueryData(sessionQueryOptions(sessionId));
       const daysOffSchedule = await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId));
-      const bunks = (await client.ensureInfiniteQueryData(getUseBunkListOptions(sessionId, {}))).pages.flatMap(page => page.docs);
+      const bunks = (await client.ensureInfiniteQueryData(bunkListQueryOptions(sessionId, {}))).pages.flatMap(page => page.docs);
       const adminIds = (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId, { where: [{ fieldPath: "role", operation: "in", value: ["ADMIN"] }] }))).pages.flatMap(page => page.docs.map(attendee => attendee.attendeeId));
 
       return generateNightSchedules({
@@ -55,36 +56,36 @@ export default function generateNightSchedules(req: GenerateNightSchedulesReques
   for (const bunk of bunks) {
     const bunkSchedules = generateNightSchedulesForBunk(bunk, daysOffSchedule, session);
     for (const dateStr in bunkSchedules) {
-      nightSchedulesByDate[dateStr].bunks[bunk.bunkNum] = bunkSchedules[dateStr];
+      nightSchedulesByDate[dateStr].bunks[bunk.bunkId] = bunkSchedules[dateStr];
     }
   }
 
   const nightSchedules = Object.values(nightSchedulesByDate);
   for (const nightSchedule of nightSchedules) {
-    const roverIdsToBunkNum: { [counselorId: number]: number; } = {};
-    for (const bunkNum of objectKeysAsNumbers(nightSchedule.bunks)) {
-      for (const roverId of nightSchedule.bunks[bunkNum]["ROVER"]) {
-        roverIdsToBunkNum[roverId] = bunkNum;
+    const roverIdsToBunkId: { [counselorId: number]: UUIDV4; } = {};
+    for (const bunkId of objectKeys(nightSchedule.bunks)) {
+      for (const roverId of nightSchedule.bunks[bunkId]["ROVER"]) {
+        roverIdsToBunkId[roverId] = bunkId;
       }
     }
 
     const availableAdminIds = [...req.adminIds];
 
-    for (const bunkNum of objectKeysAsNumbers(nightSchedule.bunks)) {
-      nightSchedule.bunks[bunkNum]["COUNSELOR-ON-DUTY"] = nightSchedule.bunks[bunkNum]["COUNSELOR-ON-DUTY"].map(counselorId => {
+    for (const bunkId of objectKeys(nightSchedule.bunks)) {
+      nightSchedule.bunks[bunkId]["COUNSELOR-ON-DUTY"] = nightSchedule.bunks[bunkId]["COUNSELOR-ON-DUTY"].map(counselorId => {
         if (counselorId !== -1) return counselorId;
         const adminId = shuffle(availableAdminIds).shift();
         return adminId ?? null;
       }).filter(counselorId => counselorId !== null);
-      nightSchedule.bunks[bunkNum]["NIGHT-BUNK-DUTY"] = nightSchedule.bunks[bunkNum]["NIGHT-BUNK-DUTY"].map(counselorId => {
+      nightSchedule.bunks[bunkId]["NIGHT-BUNK-DUTY"] = nightSchedule.bunks[bunkId]["NIGHT-BUNK-DUTY"].map(counselorId => {
         if (counselorId !== -1) return counselorId;
-        const roverId = shuffle(objectKeysAsNumbers(roverIdsToBunkNum)).shift();
+        const roverId = shuffle(objectKeysAsNumbers(roverIdsToBunkId)).shift();
         if (!roverId) {
           const adminId = shuffle(availableAdminIds).shift();
           return adminId ?? null;
         }
-        nightSchedule.bunks[roverIdsToBunkNum[roverId]]["ROVER"] = nightSchedule.bunks[roverIdsToBunkNum[roverId]]["ROVER"].filter(id => id !== roverId);
-        delete roverIdsToBunkNum[roverId];
+        nightSchedule.bunks[roverIdsToBunkId[roverId]]["ROVER"] = nightSchedule.bunks[roverIdsToBunkId[roverId]]["ROVER"].filter(id => id !== roverId);
+        delete roverIdsToBunkId[roverId];
         return roverId;
       }).filter(counselorId => counselorId !== null)
     }
@@ -156,6 +157,6 @@ function generateNightSchedulesForBunk(bunk: Bunk, daysOffSchedule: DaysOffSched
   return assignments;
 }
 
-function isAssigned(assignments: NightSchedule['bunks'][number], counselorId: number) {
+function isAssigned(assignments: NightSchedule['bunks'][UUIDV4], counselorId: number) {
   return [...assignments["COUNSELOR-ON-DUTY"], ...assignments["NIGHT-BUNK-DUTY"], ...assignments["ROVER"]].includes(counselorId);
 }

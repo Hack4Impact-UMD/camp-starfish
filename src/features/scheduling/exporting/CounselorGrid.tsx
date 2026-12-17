@@ -213,7 +213,7 @@ export default function CounselorGrid(props: CounselorGridProps) {
                   const activity = isStaffAttendee(counselor)
                     ? isBunkJamboreeBlock(block)
                       ? Object.values(block.activities).find((act) =>
-                          act.bunkNums.includes(counselor.bunk),
+                          act.bunkIds.includes(counselor.bunkId),
                         )
                       : Object.values(block.activities).find((act) =>
                           act.staffIds.includes(counselor.attendeeId),

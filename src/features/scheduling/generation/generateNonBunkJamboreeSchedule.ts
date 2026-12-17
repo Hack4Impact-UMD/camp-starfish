@@ -4,14 +4,14 @@ import {
   CamperAttendee,
   Attendee,
 } from "@/types/sessions/sessionTypes";
-import { ActivityPreferences, NonBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { IndividualActivityPreferences, NonBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToIndividualActivityAssignments, getYesYesListGroups } from "./schedulingUtils";
 import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
 
 interface GenerateNonBunkJamboreeScheduleRequest {
   attendees: Attendee[];
-  sectionActivityPreferences: ActivityPreferences;
+  sectionActivityPreferences: IndividualActivityPreferences;
   currentSchedule: NonBunkJamboreeSectionSchedule;
 }
 

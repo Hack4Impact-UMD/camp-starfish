@@ -55,13 +55,13 @@ export interface CamperAttendee extends BaseAttendee {
   role: "CAMPER";
   ageGroup: AgeGroup;
   level: 1 | 2 | 3 | 4 | 5;
-  bunk: number;
+  bunkId: UUIDV4;
   isOptedOutFromSwim: boolean;
 }
 export interface StaffAttendee extends BaseAttendee {
   role: "STAFF";
   programCounselorFor?: string;
-  bunk: number;
+  bunkId: UUIDV4;
   isLeadBunkCounselor: boolean;
   snapshot: BaseAttendee['snapshot'] & { yesyesList: number[] };
 }
@@ -86,7 +86,7 @@ export interface NightSchedule {
   sessionId: string;
   date: Moment;
   bunks: {
-    [bunkNum: number]: Record<NightSchedulePosition, number[]>
+    [bunkId: UUIDV4]: Record<NightSchedulePosition, number[]>
   }
 }
 

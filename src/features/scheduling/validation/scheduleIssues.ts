@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AGE_GROUPS } from "@/types/sessions/sessionTypes";
 import { NIGHT_SCHEDULE_POSITIONS } from "@/types/sessions/nightScheduleUtils";
+import { UUIDV4Schema } from "@/types/utils/idTypes";
 
 /**
  * Rules a schedule can break. Messages are ready to display; the other fields
@@ -62,7 +63,7 @@ export const scheduleIssueSchema = z
     activityIds: z.array(z.string()).optional(),
     attendeeId: z.number().int().optional(),
     attendeeIds: z.array(z.number().int()).optional(),
-    bunkNum: z.number().int().optional(),
+    bunkId: UUIDV4Schema.optional(),
     role: z.enum(["STAFF", "ADMIN"]).optional(),
     date: z.string().optional(),
     position: z.enum(NIGHT_SCHEDULE_POSITIONS).optional(),
@@ -117,12 +118,12 @@ function compareIssues(a: ScheduleIssue, b: ScheduleIssue): number {
   return [
     a.blockId ?? "",
     a.date ?? "",
-    a.bunkNum ?? -1,
+    a.bunkId ?? "",
     a.activityId ?? "",
     a.code,
     a.attendeeId ?? -1,
     a.message,
   ]
     .join("\u0000")
-    .localeCompare([ b.blockId ?? "", b.date ?? "", b.bunkNum ?? -1, b.activityId ?? "", b.code, b.attendeeId ?? -1, b.message, ].join("\u0000"), undefined, { numeric: true });
+    .localeCompare([ b.blockId ?? "", b.date ?? "", b.bunkId ?? "", b.activityId ?? "", b.code, b.attendeeId ?? -1, b.message, ].join("\u0000"), undefined, { numeric: true });
 }

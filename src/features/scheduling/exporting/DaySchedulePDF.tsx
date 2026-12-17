@@ -1,6 +1,7 @@
 import { Document, Page } from "@react-pdf/renderer";
 import {
   AdminAttendee,
+  Bunk,
   CamperAttendee,
   Freeplay,
   StaffAttendee,
@@ -20,10 +21,11 @@ interface DaySchedulePDFProps {
   admins: AdminAttendee[];
   programAreas?: ProgramArea[];
   sectionName: string;
+  bunks: Bunk[];
 }
 
 export default function DaySchedulePDF(props: DaySchedulePDFProps) {
-  const { schedule, freeplay, campers, staff, admins, sectionName, programAreas } = props;
+  const { schedule, freeplay, campers, staff, admins, sectionName, programAreas, bunks } = props;
 
   return (
     <Document>
@@ -33,12 +35,14 @@ export default function DaySchedulePDF(props: DaySchedulePDFProps) {
           freeplay={freeplay}
           campers={campers}
           staff={staff}
+          bunks={bunks}
         />
         <BlockRatiosGrid
           schedule={schedule}
           campers={campers}
           staff={staff}
           admins={admins}
+          bunks={bunks}
         />
         <CounselorGrid
           schedule={schedule}
