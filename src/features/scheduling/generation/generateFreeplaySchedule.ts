@@ -144,14 +144,29 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
   const campersByBunk: { [bunkNum: number]: number[] } = groupBy(camperIds, camperId => campersById[camperId].bunk);
   const bunkNumsInRandomOrder = shuffle(Object.keys(campersByBunk).map(bunkNum => Number(bunkNum)));
   let groupsToRemove = Math.max(0, unassignedCamperIds.length - unassignedAdminIds.length - unassignedStaffIds.length);
-  const camperGroups: (number | number[])[] = [];
+  // First spread the grouping evenly across bunks, then grow groups in bunks that still have ungrouped campers
+  // so that uneven bunk sizes can't leave more camper groups than counselors.
+  const groupSizeByBunk: { [bunkNum: number]: number } = {};
   bunkNumsInRandomOrder.forEach((bunkNum, i) => {
-    const bunkCamperIds = shuffle(campersByBunk[bunkNum]);
     const bunksLeft = bunkNumsInRandomOrder.length - i;
-    const groupSize = Math.min(Math.ceil(groupsToRemove / bunksLeft) + 1, bunkCamperIds.length);
+    const groupSize = Math.min(Math.ceil(groupsToRemove / bunksLeft) + 1, campersByBunk[bunkNum].length);
+    groupSizeByBunk[bunkNum] = groupSize;
+    groupsToRemove -= groupSize - 1;
+  });
+  bunkNumsInRandomOrder.forEach(bunkNum => {
+    const extra = Math.min(groupsToRemove, campersByBunk[bunkNum].length - groupSizeByBunk[bunkNum]);
+    groupSizeByBunk[bunkNum] += extra;
+    groupsToRemove -= extra;
+  });
+  if (groupsToRemove > 0) {
+    throw Error(`There are not enough counselors left after posts to give all ${camperIds.length} campers a freeplay buddy.`);
+  }
+  const camperGroups: (number | number[])[] = [];
+  bunkNumsInRandomOrder.forEach(bunkNum => {
+    const bunkCamperIds = shuffle(campersByBunk[bunkNum]);
+    const groupSize = groupSizeByBunk[bunkNum];
     if (groupSize >= 2) {
       camperGroups.push(bunkCamperIds.slice(0, groupSize));
-      groupsToRemove -= groupSize - 1;
       bunkCamperIds.slice(groupSize).forEach(camperId => camperGroups.push(camperId));
     } else {
       bunkCamperIds.forEach(camperId => camperGroups.push(camperId));
@@ -159,7 +174,7 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
   });
 
   const buddyAssignments: Freeplay["buddies"] = {};
-  let camperGroupsWithBuddyCandidates = camperGroups.map(camperGroup => ({ camperGroup, buddyCandidates: typeof camperGroup === "number" ? buddyCandidatesById[camperGroup] : camperGroup.reduce((prev, camperId) => prev.union(buddyCandidatesById[camperId]), new Set<number>()) }))
+  let camperGroupsWithBuddyCandidates = camperGroups.map(camperGroup => ({ camperGroup, buddyCandidates: typeof camperGroup === "number" ? buddyCandidatesById[camperGroup] : camperGroup.slice(1).reduce((prev, camperId) => prev.intersection(buddyCandidatesById[camperId]), buddyCandidatesById[camperGroup[0]]) }))
   const numCounselorsToAssign = unassignedAdminIds.length + unassignedStaffIds.length;
   const unassignedCounselorIds: number[] = [];
   for (let i = 0; i < numCounselorsToAssign; i++) {
@@ -179,6 +194,9 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
   for (let i = 0; i < Math.min(unassignedCounselorIds.length, camperGroupsWithBuddyCandidates.length); i++) {
     const camperGroup = camperGroupsWithBuddyCandidates[i].camperGroup;
     buddyAssignments[unassignedCounselorIds[i]] = typeof camperGroup === "number" ? [camperGroup] : camperGroup;
+  }
+  if (camperGroupsWithBuddyCandidates.length > unassignedCounselorIds.length) {
+    throw Error(`${camperGroupsWithBuddyCandidates.length - unassignedCounselorIds.length} camper groups could not be given a freeplay buddy.`);
   }
 
   return {

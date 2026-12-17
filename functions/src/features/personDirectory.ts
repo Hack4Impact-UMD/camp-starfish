@@ -7,11 +7,13 @@ import { PersonDoc } from "@/data/firestore/types/documents";
 import { PersonDirectoryItem } from "@/types/sessions/sessionTypes";
 
 /**
- * Directory pages are capped by entry count so a page never reaches Firestore's 1 MiB document limit.
+ * Directory pages are capped by entry count so a page never reaches Firestore's per-document limits.
  * (Inside a transaction an oversized write only fails at commit, so it can't be caught and retried on a new page.)
- * Each entry is a name and a role, well under 200 bytes, so 4000 entries stay far below the limit.
+ * The binding limit is 40,000 index entries per document, not the 1 MiB size: every field of an entry
+ * (the entry map, name map, firstName, lastName, preferredName, middleName, role) gets ascending and descending
+ * single-field index entries, up to 14 per person. 1000 entries is at most ~14,000 index entries.
  */
-const MAX_ENTRIES_PER_PAGE = 4000;
+const MAX_ENTRIES_PER_PAGE = 1000;
 
 const onPersonCreated = onDocumentCreated(`/${RootLevelCollection.PEOPLE}/{personId}`, async (event) => {
   const { personId } = event.params;
