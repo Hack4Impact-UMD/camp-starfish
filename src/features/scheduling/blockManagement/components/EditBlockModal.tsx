@@ -16,7 +16,7 @@ import moment from "moment";
 import { Suspense } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import z from "zod";
-import useCreateBlock from "../hooks/useCreateBlock";
+import useCreateBlock from "../hooks/createBlock/useCreateBlock";
 import useUpdateBlock from "../hooks/useUpdateBlock";
 
 type EditBlockModalProps =

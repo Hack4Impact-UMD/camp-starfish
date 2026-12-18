@@ -5,6 +5,7 @@ import { personDirectoryCloudFunctions } from "./features/personDirectory";
 import { processCamperCsv, processCounselorCsv } from "./features/personCsvProcessing";
 import { createAttendees } from "./features/sessions/attendees/attendeeManagement";
 import createActivity from "./features/scheduling/activities/createActivity"
+import createBlock from "./features/scheduling/blocks/createBlock";
 
 module.exports = {
   ...accountManagementCloudFunctions,
@@ -14,5 +15,6 @@ module.exports = {
   processCamperCsv,
   processCounselorCsv,
   createAttendees,
-  createActivity
+  createActivity,
+  createBlock
 }
