@@ -1,6 +1,8 @@
 import { MIN_COUNSELORS_ON_DUTY, MIN_NIGHT_BUNK_DUTY } from "@/features/scheduling/validation/constants";
 import { ScheduleIssue } from "@/features/scheduling/validation/scheduleIssues";
 import { validateNightSchedule, ValidateNightScheduleInput } from "@/features/scheduling/validation/validateNightSchedule";
+import { isCounselorOffOnDate } from "@/features/scheduling/validation/validationUtils";
+import partition from "@/utils/data/partition";
 import { isAdminAttendee } from "@/types/sessions/sessionTypeGuards";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
 import { getUseBunkListOptions } from "@/hooks/bunks/useBunkList";
@@ -75,7 +77,12 @@ export default function generateNightSchedules(req: GenerateNightSchedulesReques
       }
     }
 
-    const availableAdminIds = [...adminIds];
+    // As for bunk counselors: nobody is on duty on their day off, or counselor on duty the night before it
+    const nextDate = nightSchedule.date.clone().add(1, 'day');
+    const { trueGroup: adminIdsWithTomorrowOff, falseGroup: availableAdminIds } = partition(
+      adminIds.filter(adminId => !isCounselorOffOnDate(adminId, nightSchedule.date, daysOffSchedule)),
+      adminId => isCounselorOffOnDate(adminId, nextDate, daysOffSchedule)
+    );
 
     for (const bunkNum of objectKeysAsNumbers(nightSchedule.bunks)) {
       nightSchedule.bunks[bunkNum]["COUNSELOR-ON-DUTY"] = nightSchedule.bunks[bunkNum]["COUNSELOR-ON-DUTY"].map(counselorId => {
@@ -87,7 +94,7 @@ export default function generateNightSchedules(req: GenerateNightSchedulesReques
         if (counselorId !== -1) return counselorId;
         const roverId = shuffle(objectKeysAsNumbers(roverIdsToBunkNum)).shift();
         if (roverId === undefined) {
-          const adminId = takeRandom(availableAdminIds);
+          const adminId = takeRandom(adminIdsWithTomorrowOff) ?? takeRandom(availableAdminIds);
           return adminId ?? null;
         }
         nightSchedule.bunks[roverIdsToBunkNum[roverId]]["ROVER"] = nightSchedule.bunks[roverIdsToBunkNum[roverId]]["ROVER"].filter(id => id !== roverId);
