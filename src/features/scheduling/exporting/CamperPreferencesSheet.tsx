@@ -1,15 +1,17 @@
 import React from "react";
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
-import { AgeGroup } from "@/types/sessions/sessionTypes";
+import { AGE_GROUPS, AgeGroup } from "@/types/sessions/sessionTypes";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import {
   isBundleActivity,
-  isBundleBlock,
   isBundleSectionSchedule,
-  isNonBunkJamboreeSectionSchedule,
+  isBunkJamboreeSectionSchedule,
 } from "@/types/scheduling/schedulingTypeGuards";
-import { objectKeys } from "@/utils/types/typeUtils";
-import { getBlockIndexFromNum } from "@/types/scheduling/schedulingUtils";
+import {
+  getActivityName,
+  getBlockIndexFromNum,
+  getBlocksInOrder,
+} from "@/types/scheduling/schedulingUtils";
 
 const styles = StyleSheet.create({
   page: { padding: 40, fontSize: 12, fontFamily: "Helvetica" },
@@ -33,7 +35,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
   },
-  activityInfo: {},
+  activityInfo: { flex: 1, paddingRight: 10 },
   activityName: { fontWeight: "bold" },
   activityDesc: { fontSize: 11 },
 });
@@ -41,57 +43,72 @@ const styles = StyleSheet.create({
 type CamperPreferencesSheetProps = {
   schedule: SectionSchedule;
   sectionName: string;
-  ageGroup?: AgeGroup;
 };
 
+/** A blank form to print and hand out. Bundle sections get one form per age group, since each has its own activities. */
 export function CamperPreferencesSheet(props: CamperPreferencesSheetProps) {
-  const { schedule, sectionName, ageGroup = undefined } = props;
+  const { schedule } = props;
   return (
     <Document>
-      <Page size="A4" style={styles.page}>
-        <View style={styles.nameRow}>
-          {!isNonBunkJamboreeSectionSchedule(schedule) && (
-            <Text>Name: ____________________________</Text>
-          )}
-          <Text>Bunk: ___________</Text>
-        </View>
-
-        <Text style={styles.title}>
-          {`${sectionName} Preference Sheet${isBundleSectionSchedule(schedule) ? ` - ${props.ageGroup}` : ""}`}
-        </Text>
-
-        {objectKeys(schedule.blocks).map((blockId, i) => {
-          const block = schedule.blocks[blockId];
-          const activities = isBundleBlock(block)
-            ? Object.values(block.activities).filter(
-                (act) => !ageGroup || act.ageGroup === ageGroup,
-              )
-            : Object.values(block.activities);
-          if (activities.length === 0) return null;
-          return (
-            <View key={blockId} style={styles.block}>
-              <Text style={styles.blockTitle}>Block {getBlockIndexFromNum(i)}</Text>
-              {activities.map((activity, idx) => (
-                <View key={`${blockId}-${idx}`} style={styles.activity}>
-                  <View style={styles.activityInfo}>
-                    <Text style={styles.activityName}>
-                      {`${isBundleActivity(activity) ? `${activity.programAreaId}: ` : ""}${activity.name}`}
-                    </Text>
-                    {activity.description && (
-                      <Text style={styles.activityDesc}>
-                        {activity.description}
-                      </Text>
-                    )}
-                  </View>
-                  <View>
-                    <Text>__________</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          );
-        })}
-      </Page>
+      {isBundleSectionSchedule(schedule) ? (
+        AGE_GROUPS.map((ageGroup) => (
+          <CamperPreferencesPage key={ageGroup} {...props} ageGroup={ageGroup} />
+        ))
+      ) : (
+        <CamperPreferencesPage {...props} />
+      )}
     </Document>
+  );
+}
+
+function CamperPreferencesPage(
+  props: CamperPreferencesSheetProps & { ageGroup?: AgeGroup },
+) {
+  const { schedule, sectionName, ageGroup } = props;
+  return (
+    <Page size="A4" style={styles.page}>
+      <View style={styles.nameRow}>
+        {/* Bunks fill in one form together for bunk jamborees */}
+        {!isBunkJamboreeSectionSchedule(schedule) && (
+          <Text>Name: ____________________________</Text>
+        )}
+        <Text>Bunk: ___________</Text>
+      </View>
+
+      <Text style={styles.title}>
+        {`${sectionName} Preference Sheet${ageGroup ? ` - ${ageGroup}` : ""}`}
+      </Text>
+      <Text>Number the activities in each block. 1 is your first choice.</Text>
+
+      {getBlocksInOrder(schedule.blocks).map(([blockId, block], i) => {
+        const activities = Object.values(block.activities).filter(
+          (activity) =>
+            !ageGroup ||
+            !isBundleActivity(activity) ||
+            activity.ageGroup === ageGroup,
+        );
+        if (activities.length === 0) return null;
+        return (
+          <View key={blockId} style={styles.block}>
+            <Text style={styles.blockTitle}>Block {getBlockIndexFromNum(i)}</Text>
+            {activities.map((activity, idx) => (
+              <View key={idx} style={styles.activity} wrap={false}>
+                <View style={styles.activityInfo}>
+                  <Text style={styles.activityName}>
+                    {getActivityName(activity)}
+                  </Text>
+                  {activity.description && (
+                    <Text style={styles.activityDesc}>
+                      {activity.description}
+                    </Text>
+                  )}
+                </View>
+                <Text>__________</Text>
+              </View>
+            ))}
+          </View>
+        );
+      })}
+    </Page>
   );
 }

@@ -1,0 +1,161 @@
+import { isBundleSectionSchedule, isBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypeGuards";
+import { ActivityPreferences, BlockActivityPreferences, SectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { getActivityName, getBlockIndexFromNum, getBlocksInOrder } from "@/types/scheduling/schedulingUtils";
+import { AGE_GROUPS, AgeGroup, Attendee, Bunk, CamperAttendee } from "@/types/sessions/sessionTypes";
+import { UUIDV4 } from "@/types/utils/idTypes";
+
+/** Stored for activities that haven't been ranked, so they sort after every ranked one. Shown as a blank field. */
+export const UNRANKED = Infinity;
+
+export interface PreferenceOption {
+  /** Program area ID in bundle sections, activity name in jamboree sections */
+  key: string;
+  label: string;
+}
+
+export interface PreferenceOwner {
+  /** Camper ID, or bunk number in bunk jamboree sections */
+  id: number;
+  name: string;
+  bunkNum: number;
+}
+
+/** Everyone who ranks the same activities: a whole block, or one age group of a block in bundle sections. */
+export interface PreferenceGroup {
+  id: string;
+  blockId: UUIDV4;
+  /** e.g. "Block A 9:00 AM - 10:00 AM" */
+  blockLabel: string;
+  ageGroup?: AgeGroup;
+  options: PreferenceOption[];
+  owners: PreferenceOwner[];
+}
+
+/** Text typed into the rank fields (or read from a CSV), by block, owner and option. Only holds edited fields. */
+export type PreferenceEdits = Record<string, Record<number, Record<string, string>>>;
+
+/** Ranks to save, by block, owner and option. null clears a rank. */
+export type PreferenceChanges = Record<string, Record<number, Record<string, number | null>>>;
+
+function toOwners(campers: CamperAttendee[]): PreferenceOwner[] {
+  return campers
+    .map(({ attendeeId, bunk, snapshot: { name } }) => ({
+      id: attendeeId,
+      name: `${name.lastName}, ${name.firstName}`,
+      bunkNum: bunk,
+    }))
+    .sort((a, b) => a.bunkNum - b.bunkNum || a.name.localeCompare(b.name) || a.id - b.id);
+}
+
+function toOptions(options: PreferenceOption[]): PreferenceOption[] {
+  return Array.from(new Map(options.map(option => [option.key, option])).values());
+}
+
+/** Blocks without activities are left out, since there's nothing to rank in them. */
+export function getPreferenceGroups(schedule: SectionSchedule, attendees: Attendee[], bunks: Bunk[]): PreferenceGroup[] {
+  const campers = attendees.filter(attendee => attendee.role === "CAMPER");
+
+  return getBlocksInOrder(schedule.blocks).flatMap(([blockId], index): PreferenceGroup[] => {
+    const { startTime, endTime } = schedule.blocks[blockId];
+    const blockLabel = `Block ${getBlockIndexFromNum(index)} ${startTime.format("h:mm A")} - ${endTime.format("h:mm A")}`;
+
+    if (isBundleSectionSchedule(schedule)) {
+      const activities = Object.values(schedule.blocks[blockId].activities);
+      return AGE_GROUPS.map(ageGroup => ({
+        id: `${blockId}-${ageGroup}`,
+        blockId,
+        blockLabel,
+        ageGroup,
+        options: toOptions(activities
+          .filter(activity => activity.ageGroup === ageGroup)
+          .map(activity => ({ key: activity.programAreaId, label: getActivityName(activity) }))),
+        owners: toOwners(campers.filter(camper => camper.ageGroup === ageGroup)),
+      })).filter(group => group.options.length > 0);
+    }
+
+    const options = toOptions(Object.values(schedule.blocks[blockId].activities)
+      .map(activity => ({ key: activity.name, label: activity.name })));
+    if (options.length === 0) return [];
+    const owners = isBunkJamboreeSectionSchedule(schedule)
+      ? bunks
+        .map(({ bunkNum }) => ({ id: bunkNum, name: `Bunk ${bunkNum}`, bunkNum }))
+        .sort((a, b) => a.bunkNum - b.bunkNum)
+      : toOwners(campers);
+    return [{ id: blockId, blockId, blockLabel, options, owners }];
+  });
+}
+
+/** Unranked activities are stored as Infinity or not at all; both show as blank. */
+export function formatRank(rank: number | undefined): string {
+  return rank !== undefined && Number.isFinite(rank) ? String(rank) : "";
+}
+
+export function getSavedRanks(preferences: ActivityPreferences | null, group: PreferenceGroup, ownerId: number): Record<string, string> {
+  const ranks = preferences?.blocks[group.blockId]?.[ownerId];
+  return Object.fromEntries(group.options.map(({ key }) => [key, formatRank(ranks?.[key])]));
+}
+
+/** Checks one owner's ranks. Returns what's wrong with them, or null if they can be saved. Blanks are allowed. */
+export function getRankError(options: PreferenceOption[], ranks: Record<string, string>): string | null {
+  const optionByRank = new Map<number, string>();
+  for (const { key, label } of options) {
+    const text = (ranks[key] ?? "").trim();
+    if (text === "") continue;
+    const rank = /^\d+$/.test(text) ? Number(text) : NaN;
+    if (!(rank >= 1 && rank <= options.length)) {
+      return `"${text}" for ${label} must be a whole number from 1 to ${options.length}`;
+    }
+    const other = optionByRank.get(rank);
+    if (other !== undefined) return `${other} and ${label} are both ranked ${rank}`;
+    optionByRank.set(rank, label);
+  }
+  return null;
+}
+
+/**
+ * Compares edits to the saved ranks. Edits that match what's saved, or are for blocks, activities or
+ * people that are no longer in the section, are ignored.
+ */
+export function reviewEdits(groups: PreferenceGroup[], preferences: ActivityPreferences | null, edits: PreferenceEdits) {
+  const changes: PreferenceChanges = {};
+  const invalidOwnersByGroupId: Record<string, PreferenceOwner[]> = {};
+  for (const group of groups) {
+    for (const owner of group.owners) {
+      const ownerEdits = edits[group.blockId]?.[owner.id];
+      if (!ownerEdits) continue;
+      const saved = getSavedRanks(preferences, group, owner.id);
+      const changedKeys = group.options.map(({ key }) => key)
+        .filter(key => ownerEdits[key] !== undefined && ownerEdits[key].trim() !== saved[key]);
+      if (changedKeys.length === 0) continue;
+      if (getRankError(group.options, { ...saved, ...ownerEdits })) {
+        (invalidOwnersByGroupId[group.id] ??= []).push(owner);
+      }
+      (changes[group.blockId] ??= {})[owner.id] = Object.fromEntries(changedKeys.map(key => {
+        const text = ownerEdits[key].trim();
+        return [key, text === "" ? null : Number(text)];
+      }));
+    }
+  }
+  return { changes, invalidOwnersByGroupId, hasChanges: Object.keys(changes).length > 0 };
+}
+
+/** Later edits win; fields only in the earlier ones are kept. */
+export function mergeEdits(current: PreferenceEdits, next: PreferenceEdits): PreferenceEdits {
+  const merged = { ...current };
+  for (const [blockId, owners] of Object.entries(next)) {
+    merged[blockId] = { ...merged[blockId] };
+    for (const [ownerId, ranks] of Object.entries(owners)) {
+      merged[blockId][Number(ownerId)] = { ...merged[blockId][Number(ownerId)], ...ranks };
+    }
+  }
+  return merged;
+}
+
+/** Adds an activity as unranked for each owner, keeping every rank that's already there. */
+export function addUnrankedOption(blockPreferences: BlockActivityPreferences | undefined, ownerIds: number[], optionKey: string): BlockActivityPreferences {
+  const updated: BlockActivityPreferences = { ...blockPreferences };
+  for (const ownerId of ownerIds) {
+    updated[ownerId] = { [optionKey]: UNRANKED, ...updated[ownerId] };
+  }
+  return updated;
+}

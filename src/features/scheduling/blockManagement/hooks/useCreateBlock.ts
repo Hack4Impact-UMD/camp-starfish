@@ -1,5 +1,7 @@
 import { db } from "@/config/firebase";
 import { updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
+import { listBunkDocs } from "@/data/firestore/bunks";
+import { getSectionDoc } from "@/data/firestore/sections";
 import { updateSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { BlockDoc, SectionScheduleDoc } from "@/data/firestore/types/documents";
 import { uuidv4 } from "@/types/utils/idTypes";
@@ -25,7 +27,12 @@ async function createBlock(req: CreateBlockRequest) {
   const { sessionId, sectionId, startTime, endTime } = valResult;
   const blockId = uuidv4();
   return runTransaction(db, async (tx: Transaction) => {
-    const session = await getSessionDoc(sessionId, tx);
+    const section = await getSectionDoc(sessionId, sectionId, tx);
+    // Bunks rank activities together in bunk jamborees, so preferences are keyed by bunk number there
+    // (transactions can't run queries, so the bunk list is read outside of it)
+    const preferenceOwnerIds = section.type === "BUNK-JAMBO"
+      ? (await listBunkDocs(sessionId)).docs.map((bunk) => bunk.bunkNum)
+      : SessionUtils.camperIds(await getSessionDoc(sessionId, tx));
     const sectionScheduleUpdate = updateSectionScheduleDoc(sessionId, sectionId, {
       [`blocks.${blockId}`]: {
         activities: {},
@@ -34,12 +41,8 @@ async function createBlock(req: CreateBlockRequest) {
         endTime: Timestamp.fromDate(endTime.toDate())
       } satisfies BlockDoc
     } as unknown as UpdateData<SectionScheduleDoc>, tx);
-    const camperIds = SessionUtils.camperIds(session);
     const activityPrefsUpdate = updateActivityPreferencesDoc(sessionId, sectionId, {
-      [`blocks.${blockId}`]: camperIds.reduce((acc, camperId) => ({
-        ...acc,
-        [camperId]: {}
-      }), {})
+      [`blocks.${blockId}`]: Object.fromEntries(preferenceOwnerIds.map((ownerId) => [ownerId, {}]))
     }, tx);
     await Promise.all([sectionScheduleUpdate, activityPrefsUpdate]);
     return blockId;
