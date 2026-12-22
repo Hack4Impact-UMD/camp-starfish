@@ -5,13 +5,13 @@ const CreateCamperAttendeeRequestSchema = z.object({
   attendeeId: z.number().min(1),
   role: z.literal("CAMPER"),
   ageGroup: z.enum(AGE_GROUPS),
-  bunk: z.number().min(1),
+  bunk: z.number().int().min(1),
 })
 
 const CreateStaffAttendeeRequestSchema = z.object({
   attendeeId: z.number().min(1),
   role: z.literal("STAFF"),
-  bunk: z.number().min(1),
+  bunk: z.number().int().min(1),
   isLeadBunkCounselor: z.boolean()
 });
 
