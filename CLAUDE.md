@@ -89,6 +89,7 @@ camp-starfish/
 | `/sessions` | Session list (`SessionsPage`, infinite scroll) | ADMIN, STAFF (their sessions) |
 | `/sessions/[sessionId]` | Session calendar of sections + directory block | ADMIN, STAFF |
 | `/sessions/[sessionId]/directory` | Attendee directory table | ADMIN, STAFF |
+| `/sessions/[sessionId]/days-off` | Generate, edit and save days off | ADMIN |
 | `/sessions/[sessionId]/[sectionId]` | `SectionPage`: activity grid, generate/save/publish, validation, PDF export | ADMIN edits, STAFF view published copy |
 
 ### Key folders
@@ -171,7 +172,20 @@ sessions/{sessionId}              # name, startDate, endDate, attendeeIds { admi
       └─ activityPreferences/activityPreferences
 ```
 
-Block times are stored as time-only values on 1970-01-01; a block repeats on each day of its section. Activity preferences are keyed by camper ID (bunk number for bunk jamboree), then by program area ID (bundle) or activity name (jamboree). Composite indexes are in `firestore.indexes.json`. Source of truth for shapes: `src/types/` and `src/data/firestore/types/documents.ts`.
+Block times are stored as time-only values on 1970-01-01; a block repeats on each day of its section. Activity preferences are keyed by camper ID (bunk number for bunk jamboree), then by program area ID (bundle) or activity name (jamboree). Composite indexes are in `firestore.indexes.json`. Source of truth for shapes: `src/types/` and `src/data/firestore/types/documents.ts`. Days off are stored as `YYYY-MM-DD` strings (older documents have timestamps); use `formatCalendarDay` / `parseCalendarDay`.
+
+### Decisions that may change
+
+**One day off makes a counselor miss the whole section** (decided 2026-12-21, for now). A counselor with any day off between a section's start and end dates isn't scheduled in that section at all. This is a current choice, not a fixed requirement, so expect it to change.
+
+- **Why it works this way**: a block repeats on every day of its section, so a schedule can't leave someone out for only one day.
+- **Consequence**: everyone gets one day off per full Sunday-Saturday week, so a section covering a full week has nobody available. The Days Off page warns about this but doesn't prevent it.
+- **To change it**, update all of these together:
+  - Generation: `generateBundleSchedule.ts`, `generateBunkJamboreeSchedule.ts`, `generateNonBunkJamboreeSchedule.ts`
+  - Validation: `validateSectionSchedule.ts` (`SCHEDULED_ON_DAY_OFF`) and `dayOffsDuringSection` in `validationUtils.ts`
+  - Days off: `hasDayOffInSection` in `generateDaysOffSchedule.ts`, and the text in `daysOffWarningMessages.ts`
+  - Making someone miss only their day off also needs per-day assignments or substitutes in the schedule's data model.
+- Night schedules aren't affected: they check the exact date.
 
 ---
 
@@ -239,9 +253,9 @@ There is **no unit test framework wired up** (no Jest/Vitest config, no `.test.*
 
 ## 11. Known Issues, Risks & Missing Pieces
 
-1. **Unwired generators**: `useGenerateDaysOffSchedule`, `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates days-off assignments, night schedules or freeplays (creating a session only adds an empty days-off document). PDF export works without a freeplay (the freeplay column shows N/A).
+1. **Unwired generators**: `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates night schedules or freeplays. PDF export works without a freeplay (the freeplay column shows N/A).
 2. **Apps Script**: `apps-script/src` is empty, but `src/data/appsScriptService.ts` still wraps sheet-creation functions and `appsscript.json` sets `executionApi.access: "ANYONE"`. `tsc -p apps-script` fails on node_modules typings (the esbuild build is unaffected).
-3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section.
+3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section. This may change; see "Decisions that may change" in §9.
 4. **Rules**: STAFF can write `programAreas` and `posts`; confirm whether that's intended.
 5. **Dual date libraries** (`moment` and `dayjs`).
 6. **No unit test framework**; only the Firestore rules tests (`test/rules/`).
