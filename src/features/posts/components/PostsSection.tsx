@@ -60,7 +60,7 @@ export default function PostsSection() {
 
 function PostsTable({ posts }: { posts: Post[] }) {
   const deleteMutation = useDeletePost();
-  const sortedPosts = [...posts].sort((a, b) => a.name.localeCompare(b.name));
+  const sortedPosts = [...posts].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 
   const confirmDelete = (post: Post) =>
     openConfirmationModal({

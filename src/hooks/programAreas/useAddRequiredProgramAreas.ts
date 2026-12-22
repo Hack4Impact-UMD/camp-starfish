@@ -7,7 +7,7 @@ import { runTransaction, Transaction } from "firebase/firestore";
 import { refreshCollectionQueries } from "../utils";
 import { getProgramAreaIfExists } from "./useCreateProgramArea";
 
-/** Creates the required program areas that don't exist and restores the deleted ones. Active areas are left alone. */
+/** Creates the required program areas that don't exist and restores those not marked as active (pickers only list areas where isDeleted is false). */
 async function addRequiredProgramAreas() {
   await runTransaction(db, async (transaction: Transaction) => {
     const existingAreas = await Promise.all(REQUIRED_PROGRAM_AREAS.map((area) => getProgramAreaIfExists(area.id, transaction)));
@@ -15,7 +15,7 @@ async function addRequiredProgramAreas() {
       const existingArea = existingAreas[i];
       if (!existingArea) {
         await createProgramAreaDoc(id, { name: defaultName, ageGroups, isDeleted: false }, transaction);
-      } else if (existingArea.isDeleted) {
+      } else if (existingArea.isDeleted !== false) {
         await updateProgramAreaDoc(id, { ageGroups, isDeleted: false }, transaction);
       }
     }));

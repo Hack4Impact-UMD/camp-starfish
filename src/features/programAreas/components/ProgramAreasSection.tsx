@@ -89,7 +89,7 @@ function ProgramAreasContent({ programAreas }: { programAreas: ProgramArea[] }) 
   return (
     <>
       {missingRequiredAreas.length > 0 && (
-        <Alert color="orange" title="Required program areas are missing">
+        <Alert color="orange" title="Required program areas are unavailable">
           <div className="flex flex-col items-start gap-sm">
             <Text size="sm">
               Bundle schedules need these areas to assign swim and OCP chat:{" "}
@@ -148,6 +148,14 @@ function ProgramAreasContent({ programAreas }: { programAreas: ProgramArea[] }) 
                         <Badge variant="light" color="gray">
                           Deleted
                         </Badge>
+                      )}
+                      {/* Pickers query for isDeleted == false, which skips documents without the field */}
+                      {area.isDeleted === undefined && (
+                        <Tooltip label="This area can't be picked yet. Edit and save it to fix this.">
+                          <Badge variant="light" color="orange">
+                            Unavailable
+                          </Badge>
+                        </Tooltip>
                       )}
                     </Group>
                   </Table.Td>

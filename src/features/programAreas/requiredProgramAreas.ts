@@ -31,8 +31,8 @@ export function getRequiredProgramArea(id: string): RequiredProgramArea | undefi
   return REQUIRED_PROGRAM_AREAS.find((area) => area.id === id);
 }
 
-/** Required areas that have no document yet, or whose document is marked as deleted. */
+/** Required areas that can't be picked: no document yet, marked as deleted, or missing the isDeleted field pickers filter on. */
 export function getMissingRequiredProgramAreas(programAreas: ProgramArea[]): RequiredProgramArea[] {
-  const activeIds = new Set(programAreas.filter((area) => !area.isDeleted).map((area) => area.id));
+  const activeIds = new Set(programAreas.filter((area) => area.isDeleted === false).map((area) => area.id));
   return REQUIRED_PROGRAM_AREAS.filter((area) => !activeIds.has(area.id));
 }

@@ -13,5 +13,7 @@ export function flattenFirestoreInfiniteData<AppModelType, DbModelType extends D
  */
 export async function refreshCollectionQueries(client: QueryClient, collectionKey: "programAreas" | "posts"): Promise<void> {
   client.removeQueries({ queryKey: [collectionKey], type: 'inactive' });
+  // Invalidating a query that's still on its first load would keep that request, which may have started before the write
+  await client.cancelQueries({ queryKey: [collectionKey] });
   await client.invalidateQueries({ queryKey: [collectionKey] });
 }
