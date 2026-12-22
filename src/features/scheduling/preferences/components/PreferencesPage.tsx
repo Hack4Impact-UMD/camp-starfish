@@ -8,7 +8,9 @@ import LoadingPage from "@/app/loading";
 import useNotifications from "@/features/notifications/useNotifications";
 import { CamperPreferencesSheet } from "@/features/scheduling/exporting/CamperPreferencesSheet";
 import useActivityPreferences from "@/hooks/activityPreferences/useActivityPreferences";
-import useSaveActivityPreferences from "@/hooks/activityPreferences/useSaveActivityPreferences";
+import useSaveActivityPreferences, {
+  PreferencesChangedError,
+} from "@/hooks/activityPreferences/useSaveActivityPreferences";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import useBunkList from "@/hooks/bunks/useBunkList";
 import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
@@ -26,15 +28,16 @@ import {
   SchedulingSection,
 } from "@/types/sessions/sessionTypes";
 import {
+  acceptConflict,
+  addEdits,
+  EMPTY_DRAFT,
   getPreferenceGroups,
-  mergeEdits,
-  PreferenceEdits,
   PreferenceGroup,
   reviewEdits,
-} from "../preferenceGroups";
-import { createPreferencesCsv } from "../preferencesCsv";
-import openImportPreferencesModal from "./ImportPreferencesModal";
-import PreferencesTable from "./PreferencesTable";
+} from "@/features/scheduling/preferences/preferenceGroups";
+import { createPreferencesCsv } from "@/features/scheduling/preferences/preferencesCsv";
+import openImportPreferencesModal from "@/features/scheduling/preferences/components/ImportPreferencesModal";
+import PreferencesTable from "@/features/scheduling/preferences/components/PreferencesTable";
 
 interface PreferencesPageProps {
   sessionId: string;
@@ -135,7 +138,7 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
   });
 
   // Kept separately from the saved preferences, so refetching those never overwrites what's been typed
-  const [edits, setEdits] = useState<PreferenceEdits>({});
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
   const groups = useMemo(
@@ -143,8 +146,8 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
     [schedule, attendees, bunks],
   );
   const { changes, invalidOwnersByGroupId, hasChanges } = useMemo(
-    () => reviewEdits(groups, preferences, edits),
-    [groups, preferences, edits],
+    () => reviewEdits(groups, preferences, draft.edits),
+    [groups, preferences, draft.edits],
   );
   const invalidGroups = groups.filter(
     (group) => invalidOwnersByGroupId[group.id],
@@ -153,12 +156,14 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
 
   const handleRankChange = useCallback(
     (blockId: string, ownerId: number, optionKey: string, value: string) =>
-      setEdits((current) =>
-        mergeEdits(current, {
-          [blockId]: { [ownerId]: { [optionKey]: value } },
-        }),
+      setDraft((current) =>
+        addEdits(
+          current,
+          { [blockId]: { [ownerId]: { [optionKey]: value } } },
+          preferences.blocks,
+        ),
       ),
-    [],
+    [preferences],
   );
 
   const ownerType = schedule.type === "BUNK-JAMBO" ? "BUNK" : "CAMPER";
@@ -167,17 +172,23 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
 
   const handleSave = () =>
     saveMutation.mutate(
-      { sessionId, sectionId, changes, base: preferences },
+      { sessionId, sectionId, changes, base: draft.base },
       {
         onSuccess: () => {
-          setEdits({});
+          setDraft(EMPTY_DRAFT);
           notifications.success("Preferences saved.");
         },
-        onError: (error) =>
+        onError: (error) => {
+          if (error instanceof PreferencesChangedError) {
+            setDraft((current) =>
+              acceptConflict(current, changes, error.current.blocks),
+            );
+          }
           notifications.error(
             `${error.message}. Your changes are still here.`,
             "Failed to save preferences",
-          ),
+          );
+        },
       },
     );
 
@@ -236,7 +247,7 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
             <Button
               color="neutral"
               variant="outline"
-              onClick={() => setEdits({})}
+              onClick={() => setDraft(EMPTY_DRAFT)}
               disabled={!hasChanges || saveMutation.isPending}
             >
               Discard
@@ -257,7 +268,9 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
                   groups,
                   ownerType,
                   onConfirm: (imported) => {
-                    setEdits((current) => mergeEdits(current, imported));
+                    setDraft((current) =>
+                      addEdits(current, imported, preferences.blocks),
+                    );
                     notifications.success(
                       "Ranks added to the table. Review them, then save.",
                     );
@@ -319,7 +332,7 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
                     group={group}
                     ownerType={ownerType}
                     preferences={preferences}
-                    edits={edits}
+                    draft={draft}
                     onRankChange={handleRankChange}
                   />
                 </fieldset>

@@ -1,3 +1,4 @@
+import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
 import {
   AdminAttendee,
   StaffAttendee,
@@ -85,7 +86,7 @@ export function generateBunkJamboreeSchedule(req: GenerateBunkJamboreeScheduleRe
       if (eligibleActivities.length === 0) {
         eligibleActivities = Object.values(block.activities);
       }
-      const chosenActivity = eligibleActivities.sort((a, b) => (bunkPrefs[a.name] ?? 99) - (bunkPrefs[b.name] ?? 99))[0];
+      const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(bunkPrefs, a.name, b.name))[0];
       chosenActivity.bunkNums.push(bunk.bunkNum);
     }
   }

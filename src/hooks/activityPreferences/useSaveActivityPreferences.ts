@@ -2,7 +2,7 @@ import { db } from "@/config/firebase";
 import { getActivityPreferencesDocIfExists, setActivityPreferencesDoc, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { getSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { ActivityPreferencesDoc } from "@/data/firestore/types/documents";
-import { hasSameRanks, UNRANKED } from "@/features/scheduling/preferences/preferenceGroups";
+import { hasSameRanks, SavedPreferences, UNRANKED } from "@/features/scheduling/preferences/preferenceGroups";
 import { ActivityPreferences, BlockActivityPreferences } from "@/types/scheduling/schedulingTypes";
 import { getEmptyActivityPreferencesDoc } from "@/types/scheduling/schedulingUtils";
 import { UUIDV4Schema } from "@/types/utils/idTypes";
@@ -10,7 +10,7 @@ import { objectEntries } from "@/utils/types/typeUtils";
 import { useMutation } from "@tanstack/react-query";
 import { runTransaction, Transaction, UpdateData } from "firebase/firestore";
 import z from "zod";
-import { getUseActivityPreferencesOptions } from "./useActivityPreferences";
+import { getUseActivityPreferencesOptions } from "@/hooks/activityPreferences/useActivityPreferences";
 
 const RankSchema = z.int().min(1).nullable();
 const SaveActivityPreferencesRequestSchema = z.object({
@@ -20,9 +20,16 @@ const SaveActivityPreferencesRequestSchema = z.object({
   changes: z.record(z.string(), z.record(z.string(), z.record(z.string(), RankSchema))),
 });
 type SaveActivityPreferencesRequest = z.input<typeof SaveActivityPreferencesRequestSchema> & {
-  /** The saved preferences the changes were made to */
-  base: ActivityPreferences;
+  /** The saved ranks the changes were made to, for every changed camper or bunk */
+  base: SavedPreferences;
 };
+
+/** Thrown when someone else changed the ranks of a camper or bunk in the meantime. Nothing is saved. */
+export class PreferencesChangedError extends Error {
+  constructor(message: string, readonly current: ActivityPreferences) {
+    super(message);
+  }
+}
 
 /**
  * Only touches the changed campers or bunks, so it keeps anything saved for others in the meantime. Fails if one of
@@ -49,7 +56,7 @@ async function saveActivityPreferences(req: SaveActivityPreferencesRequest): Pro
         const row = { ...saved };
         for (const [key, rank] of Object.entries(ranks)) row[key] = rank ?? UNRANKED;
         // Already having the new ranks isn't a conflict: Firestore can rerun this after its own write went through
-        if (!hasSameRanks(saved, base.blocks[blockId]?.[Number(ownerId)]) && !hasSameRanks(saved, row)) {
+        if (!hasSameRanks(saved, base[blockId]?.[Number(ownerId)]) && !hasSameRanks(saved, row)) {
           conflictingOwnerIds.add(Number(ownerId));
         }
         block[Number(ownerId)] = row;
@@ -61,7 +68,10 @@ async function saveActivityPreferences(req: SaveActivityPreferencesRequest): Pro
 
     if (conflictingOwnerIds.size > 0) {
       const owners = schedule.type === "BUNK-JAMBO" ? "bunk(s)" : "camper(s)";
-      throw new Error(`Someone else just changed the ranks of ${conflictingOwnerIds.size} ${owners} you edited. Check the updated table, then save again`);
+      throw new PreferencesChangedError(
+        `Someone else changed the ranks of ${conflictingOwnerIds.size} ${owners} you edited. Check the marked rows, then save again to replace them`,
+        { sessionId, sectionId, blocks: current?.blocks ?? {} },
+      );
     }
 
     if (current) {
@@ -82,9 +92,15 @@ export default function useSaveActivityPreferences() {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, data);
     },
-    // Shows what someone else saved, so the unsaved edits are compared and checked against that
-    onError: (_error, { sessionId, sectionId }, _onMutateResult, { client }) => {
-      client.invalidateQueries({ queryKey: getUseActivityPreferencesOptions({ sessionId, sectionId }).queryKey });
+    onError: async (error, { sessionId, sectionId }, _onMutateResult, { client }) => {
+      const { queryKey } = getUseActivityPreferencesOptions({ sessionId, sectionId });
+      if (error instanceof PreferencesChangedError) {
+        // Shows exactly what the changes conflicted with
+        await client.cancelQueries({ queryKey });
+        client.setQueryData(queryKey, error.current);
+      } else {
+        void client.invalidateQueries({ queryKey });
+      }
     },
   });
 }

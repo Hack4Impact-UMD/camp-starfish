@@ -1,7 +1,7 @@
 import { CsvError, Info, parse } from "csv-parse/sync";
 import { z } from "zod";
 import { ActivityPreferences } from "@/types/scheduling/schedulingTypes";
-import { getRankError, getSavedRanks, PreferenceEdits, PreferenceGroup, PreferenceOption, PreferenceOwner } from "./preferenceGroups";
+import { getRankError, getSavedRanks, PreferenceEdits, PreferenceGroup, PreferenceOption, PreferenceOwner } from "@/features/scheduling/preferences/preferenceGroups";
 
 type OwnerType = "CAMPER" | "BUNK";
 
@@ -123,7 +123,7 @@ export function parsePreferencesCsv(text: string, groups: PreferenceGroup[], own
     .transform(Number);
   const infoColumns = new Set([idColumn, ...INFO_COLUMNS[ownerType]]);
   // Some programs leave out empty cells at the end of a row, but a row has to at least say who it's for
-  const minColumns = header.findLastIndex(column => infoColumns.has(column)) + 1;
+  const minColumns = header.indexOf(idColumn) + 1;
   const owners = getOwners(groups);
   const lineByOwnerId = new Map<number, number>();
 

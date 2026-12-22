@@ -17,11 +17,17 @@ import { addUnrankedOption } from "@/features/scheduling/preferences/preferenceG
 import { getUseActivityPreferencesOptions } from "@/hooks/activityPreferences/useActivityPreferences";
 import { camperIds } from "@/types/sessions/sessionUtils";
 
+// Preferences use activity names as keys, and Firestore reserves keys like __name__
+const ActivityNameSchema = z.string().trim()
+  .min(1, "Name is required")
+  .max(20, "Name must be 20 characters or less")
+  .refine(name => !/^__.*__$/.test(name), "Name can't start and end with two underscores");
+
 export const CreateJamboreeActivityRequestSchema = z.strictObject({
   sessionId: z.uuid(),
   sectionId: z.uuid(),
   blockId: UUIDV4Schema,
-  name: z.string().trim().min(1, "Name is required").max(20, "Name must be 20 characters or less"),
+  name: ActivityNameSchema,
   description: z.string().min(1, "Description is required").max(200, "Description must be 200 characters or less"),
   programAreaId: z.never().optional(),
   ageGroup: z.never().optional(),
@@ -32,7 +38,7 @@ export const CreateBundleActivityRequestSchema = z.strictObject({
   sessionId: z.uuid(),
   sectionId: z.uuid(),
   blockId: UUIDV4Schema,
-  name: z.string().trim().min(1, "Name is required").max(20, "Name must be 20 characters or less"),
+  name: ActivityNameSchema,
   description: z.string().min(1, "Description is required").max(200, "Description must be 200 characters or less"),
   programAreaId: z.string("Program area is required").min(1),
   ageGroup: z.enum(AGE_GROUPS)

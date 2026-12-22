@@ -85,6 +85,18 @@ export function getPreferenceGroups(schedule: SectionSchedule, attendees: Attend
   });
 }
 
+/** Activities can be named after built-in properties such as "constructor", so only the object's own keys count. */
+export function getOwn<T>(record: Record<string, T> | undefined, key: string): T | undefined {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** Sorts higher choices first. Activities without a stored rank sort the same as ones stored as unranked. */
+export function compareRanks(ranks: Record<string, number>, keyA: string, keyB: string): number {
+  const rankA = getOwn(ranks, keyA) ?? UNRANKED;
+  const rankB = getOwn(ranks, keyB) ?? UNRANKED;
+  return rankA === rankB ? 0 : rankA - rankB;
+}
+
 /** Unranked activities are stored as Infinity or not at all; both show as blank. */
 export function formatRank(rank: number | undefined): string {
   return rank !== undefined && Number.isFinite(rank) ? String(rank) : "";
@@ -92,12 +104,12 @@ export function formatRank(rank: number | undefined): string {
 
 /** Whether two saved rows show the same ranks. Activities that are only unranked in one of them don't count. */
 export function hasSameRanks(a: Record<string, number> = {}, b: Record<string, number> = {}): boolean {
-  return [...Object.keys(a), ...Object.keys(b)].every(key => formatRank(a[key]) === formatRank(b[key]));
+  return [...Object.keys(a), ...Object.keys(b)].every(key => formatRank(getOwn(a, key)) === formatRank(getOwn(b, key)));
 }
 
 export function getSavedRanks(preferences: ActivityPreferences, group: PreferenceGroup, ownerId: number): Record<string, string> {
   const ranks = preferences.blocks[group.blockId]?.[ownerId];
-  return Object.fromEntries(group.options.map(({ key }) => [key, formatRank(ranks?.[key])]));
+  return Object.fromEntries(group.options.map(({ key }) => [key, formatRank(getOwn(ranks, key))]));
 }
 
 /** Checks one owner's ranks. Returns what's wrong with them, or null if they can be saved. Blanks are allowed. */
@@ -130,7 +142,10 @@ export function reviewEdits(groups: PreferenceGroup[], preferences: ActivityPref
       if (!ownerEdits) continue;
       const saved = getSavedRanks(preferences, group, owner.id);
       const changedKeys = group.options.map(({ key }) => key)
-        .filter(key => ownerEdits[key] !== undefined && ownerEdits[key].trim() !== saved[key]);
+        .filter(key => {
+          const edit = getOwn(ownerEdits, key);
+          return edit !== undefined && edit.trim() !== saved[key];
+        });
       if (changedKeys.length === 0) continue;
       if (getRankError(group.options, { ...saved, ...ownerEdits })) {
         (invalidOwnersByGroupId[group.id] ??= []).push(owner);
@@ -154,6 +169,45 @@ export function mergeEdits(current: PreferenceEdits, next: PreferenceEdits): Pre
     }
   }
   return merged;
+}
+
+/** Saved ranks by block and owner */
+export type SavedPreferences = Record<string, BlockActivityPreferences>;
+
+/** Edits that haven't been saved yet, and the saved ranks they were made to. */
+export interface PreferencesDraft {
+  edits: PreferenceEdits;
+  /** What was saved when each owner was first edited, to show when someone else has changed it since */
+  original: SavedPreferences;
+  /** What saving compares with. Same as original, until a conflict has been reported for the owner. */
+  base: SavedPreferences;
+}
+
+export const EMPTY_DRAFT: PreferencesDraft = { edits: {}, original: {}, base: {} };
+
+/** Copies the saved ranks of every owner in the edits. Existing entries are kept unless overwrite is set. */
+function copySavedRanks(current: SavedPreferences, edits: Record<string, Record<number, unknown>>, saved: SavedPreferences, overwrite = false): SavedPreferences {
+  const updated = { ...current };
+  for (const [blockId, owners] of Object.entries(edits)) {
+    updated[blockId] = { ...updated[blockId] };
+    for (const ownerId of Object.keys(owners).map(Number)) {
+      if (overwrite || !updated[blockId][ownerId]) updated[blockId][ownerId] = saved[blockId]?.[ownerId] ?? {};
+    }
+  }
+  return updated;
+}
+
+export function addEdits(draft: PreferencesDraft, edits: PreferenceEdits, saved: SavedPreferences): PreferencesDraft {
+  return {
+    edits: mergeEdits(draft.edits, edits),
+    original: copySavedRanks(draft.original, edits, saved),
+    base: copySavedRanks(draft.base, edits, saved),
+  };
+}
+
+/** After a conflict was reported, saving the same changes again replaces what's saved now. */
+export function acceptConflict(draft: PreferencesDraft, changes: PreferenceChanges, saved: SavedPreferences): PreferencesDraft {
+  return { ...draft, base: copySavedRanks(draft.base, changes, saved, true) };
 }
 
 /** Adds an activity as unranked for each owner, keeping every rank that's already there. */

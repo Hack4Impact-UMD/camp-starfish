@@ -4,8 +4,8 @@ import { modals } from "@mantine/modals";
 import { useMutation } from "@tanstack/react-query";
 import { MdOutlineFileUpload } from "react-icons/md";
 import { MBToBytes } from "@/utils/fileUtils";
-import { PreferenceEdits, PreferenceGroup } from "../preferenceGroups";
-import { parsePreferencesCsv } from "../preferencesCsv";
+import { PreferenceEdits, PreferenceGroup } from "@/features/scheduling/preferences/preferenceGroups";
+import { parsePreferencesCsv } from "@/features/scheduling/preferences/preferencesCsv";
 
 interface ImportPreferencesModalProps {
   groups: PreferenceGroup[];
