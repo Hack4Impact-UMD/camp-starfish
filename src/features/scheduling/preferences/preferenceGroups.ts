@@ -198,11 +198,26 @@ function copySavedRanks(current: SavedPreferences, edits: Record<string, Record<
 }
 
 export function addEdits(draft: PreferencesDraft, edits: PreferenceEdits, saved: SavedPreferences): PreferencesDraft {
-  return {
+  const updated: PreferencesDraft = {
     edits: mergeEdits(draft.edits, edits),
     original: copySavedRanks(draft.original, edits, saved),
     base: copySavedRanks(draft.base, edits, saved),
   };
+  // Forget owners whose edits all match what's saved, or they'd show up as unsaved changes once someone else changes them.
+  // Otherwise every edit is kept, so blank cells in an import still count as intended when saving.
+  for (const [blockId, owners] of Object.entries(edits)) {
+    for (const ownerId of Object.keys(owners).map(Number)) {
+      const savedRanks = saved[blockId]?.[ownerId];
+      const isSaved = Object.entries(updated.edits[blockId][ownerId])
+        .every(([key, text]) => text.trim() === formatRank(getOwn(savedRanks, key)));
+      if (!isSaved) continue;
+      // The owner maps of every edited block were copied above, so this doesn't change the current draft
+      delete updated.edits[blockId][ownerId];
+      delete updated.original[blockId][ownerId];
+      delete updated.base[blockId][ownerId];
+    }
+  }
+  return updated;
 }
 
 /** After a conflict was reported, saving the same changes again replaces what's saved now. */
