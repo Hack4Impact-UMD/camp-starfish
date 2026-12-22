@@ -27,7 +27,7 @@ export default function AttendeeRowActions(props: AttendeeRowActionsProps) {
   const handleRemove = () =>
     openConfirmationModal({
       title: `Remove ${name} from this session?`,
-      message: `${REMOVE_MESSAGES[attendee.role]} Existing schedules, including published ones, are not changed and may still list them, so review, save and republish each affected schedule. This action cannot be undone.`,
+      message: `${REMOVE_MESSAGES[attendee.role]} Existing schedules, including published ones, are not changed and may still list them. Open each affected schedule, press REMOVE FROM SCHEDULE, then save and publish it again. This action cannot be undone.`,
       onConfirm: () =>
         removeAttendeeMutation.mutate({
           sessionId: attendee.sessionId,

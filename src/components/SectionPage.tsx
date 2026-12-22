@@ -28,6 +28,8 @@ import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import useBunkList from "@/hooks/bunks/useBunkList";
 import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import useSectionList from "@/hooks/sections/useSectionList";
+import { getPeopleNotInSession, removePeopleFromSchedule } from "@/features/scheduling/editing/removePeople";
+import { attendeeIds } from "@/types/sessions/sessionUtils";
 import { validateSectionSchedule } from "@/features/scheduling/validation/validateSectionSchedule";
 import { useSuspenseQueries } from "@tanstack/react-query";
 import moment from "moment";
@@ -194,6 +196,18 @@ function SectionPageContent(props: SectionPageContentProps) {
       isFirstBundleOfSession: firstBundle?.[0]?.id === section.id,
     });
   }, [schedule, attendees, bunks, daysOff, firstBundle, section]);
+  // Only once attendees are loaded, and never anyone the session itself still lists, so people aren't mistaken for
+  // removed ones when the attendee list is missing or incomplete (e.g. offline)
+  const peopleNotInSession = useMemo(
+    () =>
+      canEdit && schedule && attendees && attendeesQuery.isSuccess
+        ? getPeopleNotInSession(schedule, [
+            ...attendees.map((attendee) => attendee.attendeeId),
+            ...attendeeIds(session),
+          ])
+        : [],
+    [canEdit, schedule, attendees, attendeesQuery.isSuccess, session],
+  );
   const validationPending =
     !validation &&
     (attendeesQuery.isPending ||
@@ -439,6 +453,32 @@ function SectionPageContent(props: SectionPageContentProps) {
         }
         readOnly={!canEdit}
       />
+      {schedule && peopleNotInSession.length > 0 && (
+        <Alert color="yellow" title="People no longer in this session">
+          <div className="flex flex-col items-start gap-sm">
+            <Text>
+              {`This schedule still lists people who aren't in the session: ${peopleNotInSession.map((id) => `#${id}`).join(", ")}. Removing them takes them out of its activities and periods off, and isn't saved until you press SAVE.`}
+            </Text>
+            <Button
+              color="green"
+              // A refetch may be about to add someone who just joined the session
+              disabled={
+                attendeesQuery.fetchStatus !== "idle" ||
+                saveSectionScheduleMutation.isPending ||
+                generateSectionScheduleMutation.isPending
+              }
+              onClick={() =>
+                handleScheduleChange(
+                  removePeopleFromSchedule(schedule, peopleNotInSession),
+                  schedule,
+                )
+              }
+            >
+              REMOVE FROM SCHEDULE
+            </Button>
+          </div>
+        </Alert>
+      )}
       {/* Requirements are only actionable for whoever edits the schedule */}
       {canEdit &&
         (validation ? (
