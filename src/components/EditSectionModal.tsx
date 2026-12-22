@@ -116,6 +116,7 @@ export function EditSectionModalContent(props: EditSectionModalContentProps) {
           startDate: moment(dateRange[0]).isSame(section.startDate, "day") ? undefined : moment(dateRange[0]),
           endDate: moment(dateRange[1]).isSame(section.endDate, "day") ? undefined : moment(dateRange[1]),
           type: scheduleType !== section.type ? scheduleType : undefined,
+          expectedType: section.type,
         },
         {
           onSuccess: () => modals.closeAll(),
