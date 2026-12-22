@@ -20,12 +20,18 @@ export default function EditSessionModal(props: EditSessionModalProps) {
       initialValues={session}
       submitLabel="SAVE"
       loading={updateSessionMutation.isPending}
-      onSubmit={({ name, startDate, endDate }, datesChanged) =>
+      onSubmit={({ name, startDate, endDate }) =>
         updateSessionMutation.mutate(
           {
             sessionId: session.id,
-            name,
-            dates: datesChanged ? { startDate, endDate } : undefined,
+            // Only what was changed here, so other ADMINs' changes to the rest are kept
+            name: name !== session.name ? name : undefined,
+            startDate: startDate.isSame(session.startDate, "day")
+              ? undefined
+              : startDate,
+            endDate: endDate.isSame(session.endDate, "day")
+              ? undefined
+              : endDate,
           },
           { onSuccess: () => modals.closeAll() },
         )

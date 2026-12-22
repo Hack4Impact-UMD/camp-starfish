@@ -45,13 +45,14 @@ export function EditSectionModal(props: EditSectionModalProps) {
   const sessionQuery = useSession(sessionId);
   const sectionQuery = useQuery({...sectionQueryOptions(sessionId, sectionId ?? ""), enabled: !!sectionId})
 
-  if (sessionQuery.isError) {
+  // Errors only matter without data: replacing the form when a background refetch fails would lose unsaved edits
+  if (sessionQuery.isError && !sessionQuery.data) {
     return <ErrorPage error={sessionQuery.error} />;
-  } else if (sectionQuery.isError) {
+  } else if (sectionQuery.isError && !sectionQuery.data) {
     return <ErrorPage error={sectionQuery.error} />;
-  } else if (sessionQuery.isPending || sectionQuery.isLoading) {
+  } else if (!sessionQuery.data || (sectionId && !sectionQuery.data)) {
     return <LoadingAnimation />;
-  } else if (sectionId && sectionQuery.isSuccess) {
+  } else if (sectionId && sectionQuery.data) {
     return <EditSectionModalContent session={sessionQuery.data} section={sectionQuery.data} />;
   }
   return (
@@ -78,7 +79,10 @@ type EditSectionModalContentProps =
     };
 
 export function EditSectionModalContent(props: EditSectionModalContentProps) {
-  const { session, section, initialStartDate, initialEndDate } = props;
+  const { session, initialStartDate, initialEndDate } = props;
+  // Kept as it was when the form opened. Comparing with a refetched section would treat someone else's
+  // changes as edits made here, and saving would undo them.
+  const [section] = useState(props.section);
 
   const isEditMode = !!section;
 

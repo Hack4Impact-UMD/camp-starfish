@@ -76,10 +76,10 @@ export default function useUpdateSection() {
   const { error } = useNotifications();
   return useMutation({
     mutationFn: (req: UpdateSectionRequest) => updateSection(req),
-    onSuccess: (_data, { sessionId }, _result, { client }) => {
-      // Covers the section lists as well as the section itself and everything under it
-      client.invalidateQueries({ queryKey: ['sessions', sessionId, 'sections'] });
-    },
+    onSuccess: (_data, { sessionId }, _result, { client }) =>
+      // Covers the section lists as well as the section itself and everything under it.
+      // Returned so the modal closes once they're loaded, and reopening it starts from the new values.
+      client.invalidateQueries({ queryKey: ['sessions', sessionId, 'sections'] }),
     onError: (err) => error(`Failed to update section: ${err.message}`),
   });
 }

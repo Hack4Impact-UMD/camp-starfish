@@ -24,6 +24,6 @@ export function useDeleteSession() {
       });
       client.removeQueries({ queryKey: ["sessions", sessionId] });
     },
-    onError: (err) => error(`Failed to delete session: ${err.message}`),
+    onError: (err) => error(`Failed to delete session: ${err.message}. Some of its data may already be deleted, so please try deleting it again.`),
   });
 }

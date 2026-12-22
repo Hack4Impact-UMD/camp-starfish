@@ -15,7 +15,7 @@ interface SessionFormProps {
   initialValues?: SessionFormValues;
   submitLabel: string;
   loading: boolean;
-  onSubmit: (values: SessionFormValues, datesChanged: boolean) => void;
+  onSubmit: (values: SessionFormValues) => void;
   /** Shown above the buttons, e.g. to explain why the session wasn't saved */
   children?: React.ReactNode;
 }
@@ -41,14 +41,11 @@ export default function SessionForm(props: SessionFormProps) {
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!isComplete || loading) return;
-    onSubmit(
-      {
-        name: name.trim(),
-        startDate: moment(startDate).startOf("day"),
-        endDate: moment(endDate).endOf("day"),
-      },
-      datesChanged,
-    );
+    onSubmit({
+      name: name.trim(),
+      startDate: moment(startDate).startOf("day"),
+      endDate: moment(endDate).endOf("day"),
+    });
   };
 
   return (
@@ -69,6 +66,7 @@ export default function SessionForm(props: SessionFormProps) {
             value={dateRange}
             onChange={setDateRange}
             valueFormat="MMM DD, YYYY"
+            allowSingleDateInRange
           />
           {initialValues && datesChanged && (
             <Alert color="warning" title="Days off won't be updated">
