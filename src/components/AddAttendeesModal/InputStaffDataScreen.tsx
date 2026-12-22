@@ -11,32 +11,43 @@ import {
 } from "./AddAttendeesModalStore";
 import { personDirectoryQueryOptions } from "@/hooks/people/usePersonDirectory";
 import { getFullName } from "@/types/people/personUtils";
-import { Button, Checkbox, NumberInput, Table } from "@mantine/core";
+import { Button, Checkbox, Select, Table } from "@mantine/core";
 import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { useMemo } from "react";
 import { Name } from "@/types/people/personTypes";
-import { useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useSuspenseInfiniteQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { UUIDV4 } from "@/types/utils/idTypes";
-import { toRecord } from "@/utils/data/toRecord";
 import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
+
+interface InputStaffDataScreen {
+  sessionId: string;
+}
 
 interface InputStaffTableRow {
   stafferId: number;
   name: Name;
-  bunkId: UUIDV4 | undefined;
+  bunkId: UUIDV4 | null;
   isLeadBunkCounselor: boolean;
 }
 
-export default function InputStaffDataScreen() {
+export default function InputStaffDataScreen(props: InputStaffDataScreen) {
+  const { sessionId } = props;
   const additionalStaffData = useAdditionalStaffData();
-  const { prevStep, nextStep, setBunk, setIsLeadBunkCounselor } =
-    useAddAttendeesModalActions();
+  const {
+    prevStep,
+    nextStep,
+    setBunkId,
+    setIsLeadBunkCounselor,
+  } = useAddAttendeesModalActions();
 
   const personDirectoryQuery = useSuspenseQuery(personDirectoryQueryOptions());
 
   // @ts-expect-error - sessionId is never undefined
-  const bunks = useSuspenseInfiniteQuery(bunkListQueryOptions(sessionId));
-  const bunksByNum = toRecord(bunks.data, bunk => bunk.bunkNum)
+  const bunksQuery = useSuspenseInfiniteQuery(bunkListQueryOptions(sessionId));
+  const bunks = bunksQuery.data;
 
   const data = useMemo(() => {
     const staffIds = objectKeysAsNumbers(additionalStaffData);
@@ -59,10 +70,10 @@ export default function InputStaffDataScreen() {
       columnHelper.accessor("bunkId", {
         header: "Bunk",
         cell: ({ cell, row }) => (
-          <NumberInput
-            key={cell.id}
+          <Select
+            data={bunks.sort((a, b) => a.bunkNum - b.bunkNum).map(bunk => ({ value: bunk.bunkId, label: `Bunk ${bunk.bunkNum}` }))}
             value={cell.getValue()}
-            onChange={(val) => setBunk(row.original.stafferId, bunksByNum[Number(val)].bunkId)}
+            onChange={(val) => setBunkId(row.original.stafferId, val)}
           />
         ),
       }),
@@ -82,7 +93,7 @@ export default function InputStaffDataScreen() {
         ),
       }),
     ];
-  }, [setBunk, setIsLeadBunkCounselor, bunksByNum]);
+  }, [setBunkId, setIsLeadBunkCounselor, bunks]);
 
   const table = useReactTable({
     data,

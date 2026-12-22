@@ -12,7 +12,7 @@ import {
 import { AGE_GROUPS, AgeGroup } from "@/types/sessions/sessionTypes";
 import { personDirectoryQueryOptions } from "@/hooks/people/usePersonDirectory";
 import { getFullName } from "@/types/people/personUtils";
-import { Button, NumberInput, Select, Table } from "@mantine/core";
+import { Button, Select, Table } from "@mantine/core";
 import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { useMemo } from "react";
 import { Name } from "@/types/people/personTypes";
@@ -22,30 +22,31 @@ import {
 } from "@tanstack/react-query";
 import { UUIDV4 } from "@/types/utils/idTypes";
 import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
-import { toRecord } from "@/utils/data/toRecord";
 
 interface InputCamperDataTableRow {
   camperId: number;
   name: Name;
-  ageGroup: AgeGroup | undefined;
-  bunkId: UUIDV4 | undefined;
+  ageGroup: AgeGroup | null;
+  bunkId: UUIDV4 | null;
 }
 
 interface InputCamperDataScreenProps {
   sessionId: string;
 }
 
-export default function InputCamperDataScreen(props: InputCamperDataScreenProps) {
+export default function InputCamperDataScreen(
+  props: InputCamperDataScreenProps,
+) {
   const { sessionId } = props;
 
   const additionalCamperData = useAdditionalCamperData();
-  const { prevStep, nextStep, setAgeGroup, setBunk } =
+  const { prevStep, nextStep, setAgeGroup, setBunkId } =
     useAddAttendeesModalActions();
 
   const personDirectoryQuery = useSuspenseQuery(personDirectoryQueryOptions());
   // @ts-expect-error - sessionId is never undefined
-  const bunks = useSuspenseInfiniteQuery(bunkListQueryOptions(sessionId));
-  const bunksByNum = toRecord(bunks.data, bunk => bunk.bunkNum)
+  const bunksQuery = useSuspenseInfiniteQuery(bunkListQueryOptions(sessionId));
+  const bunks = bunksQuery.data;
 
   const data: InputCamperDataTableRow[] = useMemo(() => {
     const camperIds = objectKeysAsNumbers(additionalCamperData);
@@ -72,7 +73,7 @@ export default function InputCamperDataScreen(props: InputCamperDataScreenProps)
             value={cell.getValue()}
             data={AGE_GROUPS}
             onChange={(val) =>
-              setAgeGroup(row.original.camperId, val ?? undefined)
+              setAgeGroup(row.original.camperId, val)
             }
           />
         ),
@@ -80,14 +81,15 @@ export default function InputCamperDataScreen(props: InputCamperDataScreenProps)
       columnHelper.accessor("bunkId", {
         header: "Bunk",
         cell: ({ cell, row }) => (
-          <NumberInput
+          <Select
+            data={bunks.sort((a, b) => a.bunkNum - b.bunkNum).map(bunk => ({ value: bunk.bunkId, label: `Bunk ${bunk.bunkNum}` }))}
             value={cell.getValue()}
-            onChange={(val) => setBunk(row.original.camperId, bunksByNum[Number(val)].bunkId)}
+            onChange={(val) => setBunkId(row.original.camperId, val)}
           />
         ),
       }),
     ];
-  }, [setAgeGroup, setBunk, bunksByNum]);
+  }, [setAgeGroup, setBunkId, bunks]);
 
   const table = useReactTable({
     data,

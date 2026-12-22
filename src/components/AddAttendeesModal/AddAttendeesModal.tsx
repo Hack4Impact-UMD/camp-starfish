@@ -36,7 +36,7 @@ export function AddAttendeesModal(props: AddAttendeesModalProps) {
             <InputCamperDataScreen sessionId={sessionId} />
           </Stepper.Step>
           <Stepper.Step label="Input Staff Data">
-            <InputStaffDataScreen />
+            <InputStaffDataScreen sessionId={sessionId} />
           </Stepper.Step>
           <Stepper.Completed>
             <ConfirmationScreen sessionId={sessionId} />
