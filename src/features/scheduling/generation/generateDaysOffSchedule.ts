@@ -98,8 +98,8 @@ export interface GeneratedDaysOffSchedule {
  *   a proportional share of the counselors. Whoever has had the fewest days off goes first; the rest are reported in the warnings.
  * - Counselors who list each other on their yes-yes lists get the same days off. In a full week that can take a day over its
  *   limit; in a partial week, groups larger than the limit get no day off.
- * - Where the limits allow, a bunk keeps at least one counselor each day, and a program area keeps at least one
- *   program counselor in each section that has activities for it.
+ * - Where the limits allow, a section keeps at least one counselor and one admin, a bunk keeps at least one counselor
+ *   each day, and a program area keeps at least one program counselor in each section that has activities for it.
  *
  * Deterministic: ties are broken by the order of `counselors`, so shuffle them first to vary the result.
  */
@@ -118,9 +118,10 @@ export function generateDaysOffSchedule(req: DaysOffScheduleContext): GeneratedD
     const maxOffInWeek = Math.ceil(counselors.length * days.length / DAYS_PER_WEEK);
     const numDaysOff = (group: CounselorAttendee[]) => daysOffByCounselorId[group[0].attendeeId].length;
     const isProgramCounselor = (counselor: CounselorAttendee) => isStaffAttendee(counselor) && counselor.programCounselorFor !== undefined;
-    // In a full week everyone gets a day, so place the hardest to place first: larger groups, then program counselors
+    // Place the hardest to place first: larger groups, then (in a full week, where everyone gets a day) program counselors.
+    // In a partial week that would give program counselors most of the few days off, leaving more program areas uncovered.
     const orderedGroups = isPartial
-      ? groups.filter(group => group.length <= maxOffPerDay).sort((a, b) => numDaysOff(a) - numDaysOff(b))
+      ? groups.filter(group => group.length <= maxOffPerDay).sort((a, b) => numDaysOff(a) - numDaysOff(b) || b.length - a.length)
       : [...groups].sort((a, b) => b.length - a.length || Number(b.some(isProgramCounselor)) - Number(a.some(isProgramCounselor)));
 
     const offByDay: CounselorAttendee[][] = days.map(() => []);
@@ -180,20 +181,35 @@ function getDayOffCosts(req: DayOffCostsRequest): number[] {
     numTeammatesOff += teammates.filter(teammate => offIds.has(teammate.attendeeId)).length;
   }
 
+  let numSectionsWithoutCounselors = 0;
+  let numSectionsWithoutAdmins = 0;
   let numUncoveredProgramAreas = 0;
   let numProgramCounselorsLost = 0;
   for (const section of sections.filter(section => isDayInRange(day, [section.startDate, section.endDate]))) {
     // Any day off during a section makes a counselor unavailable for all of it
-    const isOffInSection = (counselorId: number) => groupIds.has(counselorId) || hasDayOffInSection(daysOffByCounselorId[counselorId], section);
+    const isAlreadyOffInSection = (counselorId: number) => hasDayOffInSection(daysOffByCounselorId[counselorId], section);
+    const isOffInSection = (counselorId: number) => groupIds.has(counselorId) || isAlreadyOffInSection(counselorId);
+    // Only counts what this day off adds, so another day in a section they already miss costs nothing extra
+    const newlyOff = group.filter(counselor => !isAlreadyOffInSection(counselor.attendeeId));
+    if (newlyOff.length > 0 && counselors.every(counselor => isOffInSection(counselor.attendeeId))) numSectionsWithoutCounselors++;
+    if (newlyOff.some(isAdminAttendee) && counselors.filter(isAdminAttendee).every(admin => isOffInSection(admin.attendeeId))) numSectionsWithoutAdmins++;
     for (const programAreaId of section.programAreaIds) {
-      if (!group.some(counselor => isProgramCounselorFor(counselor, programAreaId))) continue;
+      if (!newlyOff.some(counselor => isProgramCounselorFor(counselor, programAreaId))) continue;
       const programCounselors = counselors.filter(counselor => isProgramCounselorFor(counselor, programAreaId));
       if (programCounselors.every(counselor => isOffInSection(counselor.attendeeId))) numUncoveredProgramAreas++;
       numProgramCounselorsLost += programCounselors.filter(counselor => isOffInSection(counselor.attendeeId)).length;
     }
   }
 
-  return [numEmptiedBunks, numUncoveredProgramAreas, offThatDay.length, numTeammatesOff, numProgramCounselorsLost];
+  return [
+    numSectionsWithoutCounselors,
+    numSectionsWithoutAdmins,
+    numEmptiedBunks,
+    numUncoveredProgramAreas,
+    offThatDay.length,
+    numTeammatesOff,
+    numProgramCounselorsLost,
+  ];
 }
 
 function compareCosts(a: number[], b: number[]): number {
