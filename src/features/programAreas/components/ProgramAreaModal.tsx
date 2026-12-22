@@ -100,8 +100,9 @@ function ProgramAreaModal({ programArea }: ProgramAreaModalProps) {
           <Checkbox.Group
             label="Age Groups"
             description={
-              requiredArea &&
-              "Fixed for this area because schedule generation relies on them."
+              requiredArea
+                ? "Fixed for this area because schedule generation relies on them."
+                : "New activities in this area can only be created for these age groups."
             }
             value={field.state.value}
             onChange={(value) => field.handleChange(value as AgeGroup[])}

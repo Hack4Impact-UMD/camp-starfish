@@ -56,6 +56,12 @@ function CreateActivityModal(props: CreateActivityModalProps) {
     }),
   );
 
+  // Areas saved without age groups are available to everyone
+  const getProgramAreasForAgeGroup = (ageGroup: AgeGroup) =>
+    programAreasQuery.data.filter(
+      (area) => area.ageGroups?.includes(ageGroup) !== false,
+    );
+
   const createActivityMutation = useCreateActivity();
 
   const validationSchema =
@@ -159,7 +165,17 @@ function CreateActivityModal(props: CreateActivityModalProps) {
               <Radio.Group
                 label="Age Group"
                 value={field.state.value}
-                onChange={(value: AgeGroup) => field.handleChange(value)}
+                onChange={(value: AgeGroup) => {
+                  field.handleChange(value);
+                  const programAreaId = form.getFieldValue("programAreaId");
+                  if (
+                    !getProgramAreasForAgeGroup(value).some(
+                      (area) => area.id === programAreaId,
+                    )
+                  ) {
+                    form.setFieldValue("programAreaId", null);
+                  }
+                }}
                 onBlur={field.handleBlur}
                 required
               >
@@ -188,18 +204,24 @@ function CreateActivityModal(props: CreateActivityModalProps) {
             }}
           >
             {(field) => (
-              <Select
-                label="Program Area"
-                data={programAreasQuery.data.map((programArea) => ({
-                  value: programArea.id,
-                  label: `${programArea.id}: ${programArea.name}`,
-                }))}
-                value={field.state.value}
-                onChange={(value) => field.handleChange(value)}
-                onBlur={field.handleBlur}
-                error={field.state.meta.errors.join(", ")}
-                required
-              />
+              <form.Subscribe selector={(state) => state.values.ageGroup}>
+                {(ageGroup) => (
+                  <Select
+                    label="Program Area"
+                    data={getProgramAreasForAgeGroup(ageGroup ?? "NAV").map(
+                      (programArea) => ({
+                        value: programArea.id,
+                        label: `${programArea.id}: ${programArea.name}`,
+                      }),
+                    )}
+                    value={field.state.value}
+                    onChange={(value) => field.handleChange(value)}
+                    onBlur={field.handleBlur}
+                    error={field.state.meta.errors.join(", ")}
+                    required
+                  />
+                )}
+              </form.Subscribe>
             )}
           </form.Field>
         </>
