@@ -2,7 +2,7 @@ import { CallableRequest, HttpsError, onCall } from "firebase-functions/https";
 import { beforeUserCreated } from "firebase-functions/v2/identity";
 import { z } from "zod";
 import { adminAuth } from "../config/firebaseAdminConfig";
-import { getPersonDocByEmail, getPersonDocById, deletePersonDoc, updatePersonDoc } from "../data/firestore/people";
+import { batchGetPersonDocs, getPersonDocByEmail, getPersonDocById, deletePersonDoc, updatePersonDoc } from "../data/firestore/people";
 import { CustomClaims } from "@/features/auth/types/clientAuthTypes";
 import { Person } from "@/types/people/personTypes";
 import { isAdmin, isCamper } from "@/types/people/personTypeGuards";
@@ -77,8 +77,11 @@ async function getAuthUid(person: Person): Promise<string | undefined> {
   if (!person.email) return undefined;
   try {
     const authUser = await adminAuth.getUserByEmail(person.email);
-    // Someone imported twice has two records with the same email, and the account only belongs to one of them
-    return authUser.customClaims?.campminderId === person.id ? authUser.uid : undefined;
+    // Someone imported twice has two records with the same email, so keep the account if it belongs to another existing record.
+    // Accounts that name no existing person are deleted too, or they'd keep their access without a record.
+    const ownerId: unknown = authUser.customClaims?.campminderId;
+    const belongsToSomeoneElse = typeof ownerId === "number" && ownerId !== person.id && (await batchGetPersonDocs([ownerId])).length > 0;
+    return belongsToSomeoneElse ? undefined : authUser.uid;
   } catch (error: unknown) {
     if (isAuthUserNotFound(error)) return undefined;
     throw error;
