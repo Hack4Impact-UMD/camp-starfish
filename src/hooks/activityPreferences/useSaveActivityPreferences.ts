@@ -1,8 +1,10 @@
 import { db } from "@/config/firebase";
+import { getAttendeeDoc } from "@/data/firestore/attendees";
 import { getActivityPreferencesDocIfExists, setActivityPreferencesDoc, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { getSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { ActivityPreferencesDoc } from "@/data/firestore/types/documents";
-import { hasSameRanks, SavedPreferences, UNRANKED } from "@/features/scheduling/preferences/preferenceGroups";
+import { getPreferenceGroups, getRankError, getSavedRanks, hasSameRanks, SavedPreferences, UNRANKED } from "@/features/scheduling/preferences/preferenceGroups";
+import { sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
 import { ActivityPreferences, BlockActivityPreferences } from "@/types/scheduling/schedulingTypes";
 import { getEmptyActivityPreferencesDoc } from "@/types/scheduling/schedulingUtils";
 import { UUIDV4Schema } from "@/types/utils/idTypes";
@@ -53,10 +55,12 @@ async function saveActivityPreferences(req: SaveActivityPreferencesRequest): Pro
       const block: BlockActivityPreferences = { ...blocks[blockId] };
       for (const [ownerId, ranks] of objectEntries(owners)) {
         const saved = block[Number(ownerId)];
-        const row = { ...saved };
-        for (const [key, rank] of Object.entries(ranks)) row[key] = rank ?? UNRANKED;
-        // Already having the new ranks isn't a conflict: Firestore can rerun this after its own write went through
-        if (!hasSameRanks(saved, base[blockId]?.[Number(ownerId)]) && !hasSameRanks(saved, row)) {
+        const savedBefore = base[blockId]?.[Number(ownerId)];
+        const newRanks = Object.fromEntries(Object.entries(ranks).map(([key, rank]) => [key, rank ?? UNRANKED]));
+        const row = { ...saved, ...newRanks };
+        // Already having the intended ranks isn't a conflict: Firestore can rerun this after its own write went through.
+        // Compared with the whole intended row, since ranks someone else added to it aren't in the changes.
+        if (!hasSameRanks(saved, savedBefore) && !hasSameRanks(saved, { ...savedBefore, ...newRanks })) {
           conflictingOwnerIds.add(Number(ownerId));
         }
         block[Number(ownerId)] = row;
@@ -72,6 +76,20 @@ async function saveActivityPreferences(req: SaveActivityPreferencesRequest): Pro
         `Someone else changed the ranks of ${conflictingOwnerIds.size} ${owners} you edited. Check the marked rows, then save again to replace them`,
         { sessionId, sectionId, blocks: current?.blocks ?? {} },
       );
+    }
+
+    // The page checks this too, but someone else may have changed the activities since it loaded them
+    for (const group of getPreferenceGroups(schedule, [], [])) {
+      for (const ownerId of Object.keys(changes[group.blockId] ?? {}).map(Number)) {
+        const rankError = getRankError(group.options, getSavedRanks({ sessionId, sectionId, blocks }, group, ownerId));
+        if (!rankError) continue;
+        // Campers who changed age group can have ranks left over from their old one, which don't matter
+        if (group.ageGroup) {
+          const camper = await getAttendeeDoc(ownerId, sessionId, tx);
+          if (camper.role !== "CAMPER" || camper.ageGroup !== group.ageGroup) continue;
+        }
+        throw new Error(`Someone else changed the activities: ${rankError}. Fix the marked rows, then save again`);
+      }
     }
 
     if (current) {
@@ -94,6 +112,8 @@ export default function useSaveActivityPreferences() {
     },
     onError: async (error, { sessionId, sectionId }, _onMutateResult, { client }) => {
       const { queryKey } = getUseActivityPreferencesOptions({ sessionId, sectionId });
+      // The activities may have changed too. Awaited so they're in the table by the time the message is shown.
+      await client.invalidateQueries({ queryKey: sectionScheduleQueryOptions(sessionId, sectionId).queryKey });
       if (error instanceof PreferencesChangedError) {
         // Shows exactly what the changes conflicted with
         await client.cancelQueries({ queryKey });
