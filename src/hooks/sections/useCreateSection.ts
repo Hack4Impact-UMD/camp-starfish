@@ -2,6 +2,7 @@ import { db } from "@/config/firebase";
 import { setActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { createSectionDoc } from "@/data/firestore/sections";
 import { setSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
+import useNotifications from "@/features/notifications/useNotifications";
 import { getEmptyActivityPreferencesDoc, getEmptySectionScheduleDoc } from "@/types/scheduling/schedulingUtils";
 import { SectionType } from "@/types/sessions/sessionTypes";
 import { useMutation } from "@tanstack/react-query";
@@ -46,10 +47,12 @@ async function createSection(req: CreateSectionRequest) {
 }
 
 export default function useCreateSection() {
+  const { error } = useNotifications();
   return useMutation({
     mutationFn: (req: CreateSectionRequest) => createSection(req),
     onSuccess: (_data, { sessionId }, _result, { client }) => {
       client.invalidateQueries({ queryKey: ['sessions', sessionId, 'sections'] });
-    }
+    },
+    onError: (err) => error(`Failed to create section: ${err.message}`),
   });
 }

@@ -3,6 +3,7 @@ import { deleteActivityPreferencesDoc, setActivityPreferencesDoc } from "@/data/
 import { updateSectionDoc } from "@/data/firestore/sections";
 import { deletePublishedSectionScheduleDoc, deleteSectionScheduleDoc, setSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { SchedulingSectionDoc } from "@/data/firestore/types/documents";
+import useNotifications from "@/features/notifications/useNotifications";
 import { getEmptyActivityPreferencesDoc, getEmptySectionScheduleDoc } from "@/types/scheduling/schedulingUtils";
 import { SectionType } from "@/types/sessions/sessionTypes";
 import { useMutation } from "@tanstack/react-query";
@@ -72,10 +73,13 @@ async function updateSection(req: UpdateSectionRequest) {
 }
 
 export default function useUpdateSection() {
+  const { error } = useNotifications();
   return useMutation({
     mutationFn: (req: UpdateSectionRequest) => updateSection(req),
-    onSuccess: (_data, { sectionId, sessionId }, _result, { client }) => {
-      client.invalidateQueries({ queryKey: ['sessions', sessionId, 'sections', sectionId] });
-    }
+    onSuccess: (_data, { sessionId }, _result, { client }) => {
+      // Covers the section lists as well as the section itself and everything under it
+      client.invalidateQueries({ queryKey: ['sessions', sessionId, 'sections'] });
+    },
+    onError: (err) => error(`Failed to update section: ${err.message}`),
   });
 }

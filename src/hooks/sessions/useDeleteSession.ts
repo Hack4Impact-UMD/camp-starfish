@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "@/config/firebase";
+import useNotifications from "@/features/notifications/useNotifications";
 
 interface DeleteSessionRequest {
   sessionId: string;
@@ -12,10 +13,17 @@ async function deleteSession(req: DeleteSessionRequest) {
 }
 
 export function useDeleteSession() {
+  const { error } = useNotifications();
   return useMutation({
     mutationFn: (req: DeleteSessionRequest) => deleteSession(req),
-    onSuccess: (_data, _vars, _result, { client }) => {
-      client.invalidateQueries({ queryKey: ["sessions"] });
-    }
+    onSuccess: async (_data, { sessionId }, _result, { client }) => {
+      // Skip the deleted session's own queries, since refetching them would only fail
+      await client.invalidateQueries({
+        queryKey: ["sessions"],
+        predicate: (query) => query.queryKey[1] !== sessionId,
+      });
+      client.removeQueries({ queryKey: ["sessions", sessionId] });
+    },
+    onError: (err) => error(`Failed to delete session: ${err.message}`),
   });
 }
