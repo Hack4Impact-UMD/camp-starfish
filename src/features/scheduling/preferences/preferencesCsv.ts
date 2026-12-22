@@ -23,16 +23,29 @@ export interface ParsedPreferencesCsv {
 }
 
 // Has the block's times so that a file made before blocks were added or moved is rejected instead of landing in the wrong block
-function getColumnName(group: PreferenceGroup, option: PreferenceOption) {
-  return `${group.blockLabel}: ${option.key}`.trim();
+function getColumns(group: PreferenceGroup): { option: PreferenceOption; column: string }[] {
+  const used = new Set<string>();
+  return group.options.map(option => {
+    // Reading a CSV trims its columns, so activities saved with names that differ only in surrounding spaces are numbered
+    const name = `${group.blockLabel}: ${option.key.trim()}`.trim();
+    let column = name;
+    for (let i = 2; used.has(column); i++) column = `${name} (${i})`;
+    used.add(column);
+    return { option, column };
+  });
 }
 
 function getColumnNames(groups: PreferenceGroup[]) {
-  return Array.from(new Set(groups.flatMap(group => group.options.map(option => getColumnName(group, option)))));
+  return Array.from(new Set(groups.flatMap(group => getColumns(group).map(({ column }) => column))));
 }
 
 function getOwners(groups: PreferenceGroup[]) {
   return new Map<number, PreferenceOwner>(groups.flatMap(group => group.owners.map(owner => [owner.id, owner] as const)));
+}
+
+/** Spreadsheets run text starting with these characters as a formula; a leading apostrophe keeps it as text. */
+function escapeFormula(value: string) {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
 function toCsvField(value: string) {
@@ -40,16 +53,16 @@ function toCsvField(value: string) {
 }
 
 /** One row per camper (or bunk) and one column per activity, filled in with the saved ranks. */
-export function createPreferencesCsv(groups: PreferenceGroup[], ownerType: OwnerType, preferences: ActivityPreferences | null): string {
+export function createPreferencesCsv(groups: PreferenceGroup[], ownerType: OwnerType, preferences: ActivityPreferences): string {
   const columns = getColumnNames(groups);
   const rows = Array.from(getOwners(groups).values(), owner => {
     const ranks: Record<string, string> = {};
     for (const group of groups) {
       if (!group.owners.some(({ id }) => id === owner.id)) continue;
       const saved = getSavedRanks(preferences, group, owner.id);
-      group.options.forEach(option => { ranks[getColumnName(group, option)] = saved[option.key]; });
+      getColumns(group).forEach(({ option, column }) => { ranks[column] = saved[option.key]; });
     }
-    const info = ownerType === "CAMPER" ? [owner.name, String(owner.bunkNum)] : [];
+    const info = ownerType === "CAMPER" ? [escapeFormula(owner.name), String(owner.bunkNum)] : [];
     return [String(owner.id), ...info, ...columns.map(column => ranks[column] ?? "")];
   });
   return [[ID_COLUMN[ownerType], ...INFO_COLUMNS[ownerType], ...columns], ...rows]
@@ -71,7 +84,7 @@ function getHeaderErrors(header: string[], groups: PreferenceGroup[], ownerType:
 
   // Whole blocks can be left out, but with only part of a block it's unclear whether the rest is unranked
   const missing = new Set(groups.flatMap(group => {
-    const columns = group.options.map(option => getColumnName(group, option));
+    const columns = getColumns(group).map(({ column }) => column);
     const absent = columns.filter(column => !header.includes(column));
     return absent.length < columns.length ? absent : [];
   }));
@@ -109,17 +122,19 @@ export function parsePreferencesCsv(text: string, groups: PreferenceGroup[], own
     .regex(/^\d+$/, `${idColumn} must be a number`)
     .transform(Number);
   const infoColumns = new Set([idColumn, ...INFO_COLUMNS[ownerType]]);
+  // Some programs leave out empty cells at the end of a row, but a row has to at least say who it's for
+  const minColumns = header.findLastIndex(column => infoColumns.has(column)) + 1;
   const owners = getOwners(groups);
   const lineByOwnerId = new Map<number, number>();
 
   for (const { record, info: { lines: line } } of rows.slice(1)) {
     if (record.every(value => value === "")) continue;
-    if (record.length < header.length || record.slice(header.length).some(value => value !== "")) {
+    if (record.length < minColumns || record.slice(header.length).some(value => value !== "")) {
       addError(line, `Expected ${header.length} columns but found ${record.length}`);
       continue;
     }
 
-    const values = Object.fromEntries(header.map((column, i) => [column, record[i]]));
+    const values = Object.fromEntries(header.map((column, i) => [column, record[i] ?? ""]));
     const idResult = IdSchema.safeParse(values[idColumn]);
     if (!idResult.success) {
       addError(line, idResult.error.issues[0].message);
@@ -145,7 +160,7 @@ export function parsePreferencesCsv(text: string, groups: PreferenceGroup[], own
 
     let hasRanks = false;
     for (const group of ownerGroups) {
-      const ranks = Object.fromEntries(group.options.map(option => [option.key, values[getColumnName(group, option)] ?? ""]));
+      const ranks = Object.fromEntries(getColumns(group).map(({ option, column }) => [option.key, values[column] ?? ""]));
       if (Object.values(ranks).every(rank => rank === "")) continue;
       hasRanks = true;
       const error = getRankError(group.options, ranks);
