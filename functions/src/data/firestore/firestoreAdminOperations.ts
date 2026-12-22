@@ -9,7 +9,9 @@ export async function getDoc<DbModelType extends DocumentData>(ref: DocumentRefe
   let doc: DocumentSnapshot<DbModelType, DbModelType>;
   try {
     doc = await (transaction ? transaction.get(ref) : ref.get());
-  } catch {
+  } catch (error: unknown) {
+    // runTransaction needs the original error to know it can retry (e.g. ABORTED when two transactions conflict)
+    if (transaction) throw error;
     throw Error("Error getting document");
   }
 
@@ -148,7 +150,8 @@ export async function executeQuery<DbModelType extends DocumentData>(collection:
     const queryObj = buildQuery(collection, queryOptions);
     const querySnapshot = await (transaction ? transaction.get(queryObj) : queryObj.get());
     return querySnapshot.docs;
-  } catch {
+  } catch (error: unknown) {
+    if (options?.transaction) throw error;
     throw Error("Failed to execute query");
   }
 }
@@ -183,7 +186,8 @@ export async function batchGetDocs<DbModelType extends DocumentData>(collection:
     const queries = idBatches.map(idBatch => executeQuery(collection, { queryOptions: { where: [{ fieldPath: '__name__', operation: 'in', value: idBatch }] }, transaction }));
     const responses = await Promise.all(queries);
     return responses.flatMap(response => response)
-  } catch {
+  } catch (error: unknown) {
+    if (transaction) throw error;
     throw Error("Failed to batch get documents");
   }
 }
