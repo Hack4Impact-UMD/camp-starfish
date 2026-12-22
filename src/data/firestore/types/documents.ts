@@ -99,10 +99,13 @@ export type FreeplayDoc = Omit<Freeplay, "date" | "sessionId">;
 export type ProgramAreaDoc = Omit<ProgramArea, "id">;
 export type PostDoc = Omit<Post, "id">;
 
+/** Written as YYYY-MM-DD. Older documents have timestamps instead. */
+type DayOffDoc = string | Timestamp;
+
 export interface DaysOffScheduleDoc {
-  daysOffInSession: Timestamp[];
+  daysOffInSession: DayOffDoc[];
   daysOffByCounselorId: {
-    [counselorId: number]: Timestamp[];
+    [counselorId: number]: DayOffDoc[];
   }
 }
 

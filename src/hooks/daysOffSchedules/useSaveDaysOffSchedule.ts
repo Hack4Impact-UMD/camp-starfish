@@ -2,10 +2,10 @@ import { db } from "@/config/firebase";
 import { createDaysOffScheduleDoc, getDaysOffScheduleDoc } from "@/data/firestore/daysOffSchedules";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 import { DaysOffSchedule } from "@/types/sessions/sessionTypes";
+import { formatCalendarDay } from "@/utils/timeUtils";
 import { objectEntries } from "@/utils/types/typeUtils";
 import { useMutation } from "@tanstack/react-query";
-import { runTransaction, Timestamp } from "firebase/firestore";
-import { Moment } from "moment";
+import { runTransaction } from "firebase/firestore";
 import { getUseDaysOffScheduleOptions } from "./useDaysOffSchedule";
 
 interface SaveDaysOffScheduleRequest {
@@ -25,7 +25,7 @@ export class DaysOffScheduleChangedError extends Error {
 /** Whether two schedules assign the same days. Counselors without days off are ignored, since adding attendees adds empty entries. */
 export function hasSameDaysOff(a: DaysOffSchedule, b: DaysOffSchedule): boolean {
   const assignments = (schedule: DaysOffSchedule) => objectEntries(schedule.daysOffByCounselorId)
-    .flatMap(([counselorId, days]) => days.map(day => `${counselorId}:${day.format("YYYY-MM-DD")}`))
+    .flatMap(([counselorId, days]) => days.map(day => `${counselorId}:${formatCalendarDay(day)}`))
     .sort()
     .join();
   return assignments(a) === assignments(b);
@@ -34,7 +34,6 @@ export function hasSameDaysOff(a: DaysOffSchedule, b: DaysOffSchedule): boolean 
 async function saveDaysOffSchedule(req: SaveDaysOffScheduleRequest): Promise<DaysOffSchedule> {
   const { daysOffSchedule, baseSchedule } = req;
   const { sessionId } = daysOffSchedule;
-  const toTimestamps = (days: Moment[]) => days.map(day => Timestamp.fromDate(day.toDate()));
 
   return runTransaction(db, async (transaction) => {
     let current: DaysOffSchedule = { sessionId, daysOffInSession: [], daysOffByCounselorId: {} };
@@ -50,8 +49,8 @@ async function saveDaysOffSchedule(req: SaveDaysOffScheduleRequest): Promise<Day
     Object.keys(current.daysOffByCounselorId).map(Number).forEach(counselorId => daysOffByCounselorId[counselorId] ??= []);
 
     await createDaysOffScheduleDoc(sessionId, {
-      daysOffInSession: toTimestamps(daysOffSchedule.daysOffInSession),
-      daysOffByCounselorId: Object.fromEntries(Object.entries(daysOffByCounselorId).map(([counselorId, days]) => [counselorId, toTimestamps(days)])),
+      daysOffInSession: daysOffSchedule.daysOffInSession.map(formatCalendarDay),
+      daysOffByCounselorId: Object.fromEntries(Object.entries(daysOffByCounselorId).map(([counselorId, days]) => [counselorId, days.map(formatCalendarDay)])),
     }, transaction);
     return { ...daysOffSchedule, daysOffByCounselorId };
   });
@@ -66,6 +65,13 @@ export default function useSaveDaysOffSchedule() {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, savedSchedule);
       void client.invalidateQueries({ queryKey });
+    },
+    onError: async (error, { daysOffSchedule }, _onMutateResult, { client }) => {
+      if (!(error instanceof DaysOffScheduleChangedError)) return;
+      // Discarding the changes should show what's saved now, not the schedule they were based on
+      const { queryKey } = getUseDaysOffScheduleOptions(daysOffSchedule.sessionId);
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, error.currentSchedule);
     },
   });
 }
