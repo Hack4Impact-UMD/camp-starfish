@@ -5,7 +5,6 @@ import { Alert, Anchor, Button, Tabs, Text, Title } from "@mantine/core";
 import { pdf } from "@react-pdf/renderer";
 import { useMutation } from "@tanstack/react-query";
 import LoadingPage from "@/app/loading";
-import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 import useNotifications from "@/features/notifications/useNotifications";
 import { CamperPreferencesSheet } from "@/features/scheduling/exporting/CamperPreferencesSheet";
 import useActivityPreferences from "@/hooks/activityPreferences/useActivityPreferences";
@@ -51,11 +50,6 @@ export default function PreferencesPage(props: PreferencesPageProps) {
   const bunksQuery = useBunkList(sessionId);
   const preferencesQuery = useActivityPreferences({ sessionId, sectionId });
 
-  // Sections created before preferences existed don't have a document yet; saving creates it
-  const preferences =
-    preferencesQuery.data ??
-    (isNotFoundError(preferencesQuery.error) ? null : undefined);
-
   if (sectionQuery.data && isCommonSection(sectionQuery.data)) {
     return <Text>Common sections don&apos;t have activity preferences.</Text>;
   }
@@ -66,7 +60,7 @@ export default function PreferencesPage(props: PreferencesPageProps) {
     !scheduleQuery.data ||
     !attendeesQuery.data ||
     !bunksQuery.data ||
-    preferences === undefined
+    !preferencesQuery.data
   ) {
     const queries = [
       sectionQuery,
@@ -100,7 +94,7 @@ export default function PreferencesPage(props: PreferencesPageProps) {
       schedule={scheduleQuery.data}
       attendees={attendeesQuery.data}
       bunks={bunksQuery.data}
-      preferences={preferences}
+      preferences={preferencesQuery.data}
     />
   );
 }
@@ -110,7 +104,7 @@ interface PreferencesPageContentProps {
   schedule: SectionSchedule;
   attendees: Attendee[];
   bunks: Bunk[];
-  preferences: ActivityPreferences | null;
+  preferences: ActivityPreferences;
 }
 
 function getGroupLabel(group: PreferenceGroup) {
@@ -173,7 +167,7 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
 
   const handleSave = () =>
     saveMutation.mutate(
-      { sessionId, sectionId, changes },
+      { sessionId, sectionId, changes, base: preferences },
       {
         onSuccess: () => {
           setEdits({});

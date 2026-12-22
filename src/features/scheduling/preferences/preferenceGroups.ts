@@ -90,8 +90,13 @@ export function formatRank(rank: number | undefined): string {
   return rank !== undefined && Number.isFinite(rank) ? String(rank) : "";
 }
 
-export function getSavedRanks(preferences: ActivityPreferences | null, group: PreferenceGroup, ownerId: number): Record<string, string> {
-  const ranks = preferences?.blocks[group.blockId]?.[ownerId];
+/** Whether two saved rows show the same ranks. Activities that are only unranked in one of them don't count. */
+export function hasSameRanks(a: Record<string, number> = {}, b: Record<string, number> = {}): boolean {
+  return [...Object.keys(a), ...Object.keys(b)].every(key => formatRank(a[key]) === formatRank(b[key]));
+}
+
+export function getSavedRanks(preferences: ActivityPreferences, group: PreferenceGroup, ownerId: number): Record<string, string> {
+  const ranks = preferences.blocks[group.blockId]?.[ownerId];
   return Object.fromEntries(group.options.map(({ key }) => [key, formatRank(ranks?.[key])]));
 }
 
@@ -116,7 +121,7 @@ export function getRankError(options: PreferenceOption[], ranks: Record<string, 
  * Compares edits to the saved ranks. Edits that match what's saved, or are for blocks, activities or
  * people that are no longer in the section, are ignored.
  */
-export function reviewEdits(groups: PreferenceGroup[], preferences: ActivityPreferences | null, edits: PreferenceEdits) {
+export function reviewEdits(groups: PreferenceGroup[], preferences: ActivityPreferences, edits: PreferenceEdits) {
   const changes: PreferenceChanges = {};
   const invalidOwnersByGroupId: Record<string, PreferenceOwner[]> = {};
   for (const group of groups) {

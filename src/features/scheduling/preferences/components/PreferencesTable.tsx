@@ -19,7 +19,7 @@ type RankChangeHandler = (
 interface PreferencesTableProps {
   group: PreferenceGroup;
   ownerType: "CAMPER" | "BUNK";
-  preferences: ActivityPreferences | null;
+  preferences: ActivityPreferences;
   edits: PreferenceEdits;
   onRankChange: RankChangeHandler;
 }
@@ -56,7 +56,7 @@ export default function PreferencesTable(props: PreferencesTableProps) {
               group={group}
               owner={owner}
               ownerType={ownerType}
-              savedRanks={preferences?.blocks[group.blockId]?.[owner.id]}
+              savedRanks={preferences.blocks[group.blockId]?.[owner.id]}
               ownerEdits={edits[group.blockId]?.[owner.id]}
               onRankChange={onRankChange}
             />
@@ -89,7 +89,8 @@ const PreferencesRow = memo(function PreferencesRow(
       ownerEdits?.[key] ?? formatRank(savedRanks?.[key]),
     ]),
   );
-  const error = ownerEdits ? getRankError(group.options, ranks) : null;
+  // Checked even without edits, so that duplicate ranks already saved are visible
+  const error = getRankError(group.options, ranks);
 
   return (
     <>

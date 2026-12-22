@@ -1,7 +1,6 @@
 import { db } from "@/config/firebase";
-import { getActivityPreferencesDoc, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
+import { getActivityPreferencesDocIfExists, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { listBunkDocs } from "@/data/firestore/bunks";
-import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 import { getProgramAreaDoc } from "@/data/firestore/programAreas";
 import { getSectionScheduleDoc, updateSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { isBundleSectionSchedule, isBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypeGuards";
@@ -22,7 +21,7 @@ export const CreateJamboreeActivityRequestSchema = z.strictObject({
   sessionId: z.uuid(),
   sectionId: z.uuid(),
   blockId: UUIDV4Schema,
-  name: z.string().min(1, "Name is required").max(20, "Name must be 20 characters or less"),
+  name: z.string().trim().min(1, "Name is required").max(20, "Name must be 20 characters or less"),
   description: z.string().min(1, "Description is required").max(200, "Description must be 200 characters or less"),
   programAreaId: z.never().optional(),
   ageGroup: z.never().optional(),
@@ -33,7 +32,7 @@ export const CreateBundleActivityRequestSchema = z.strictObject({
   sessionId: z.uuid(),
   sectionId: z.uuid(),
   blockId: UUIDV4Schema,
-  name: z.string().min(1, "Name is required").max(20, "Name must be 20 characters or less"),
+  name: z.string().trim().min(1, "Name is required").max(20, "Name must be 20 characters or less"),
   description: z.string().min(1, "Description is required").max(200, "Description must be 200 characters or less"),
   programAreaId: z.string("Program area is required").min(1),
   ageGroup: z.enum(AGE_GROUPS)
@@ -49,11 +48,8 @@ export type CreateActivityRequest = z.infer<typeof CreateActivityRequestSchema>;
  */
 async function prepareActivityPreferences(req: CreateActivityRequest, type: SchedulingSectionType, transaction: Transaction) {
   const { sessionId, sectionId, blockId } = req;
-  const preferences = await getActivityPreferencesDoc(sessionId, sectionId, transaction).catch((error) => {
-    // Sections created before preferences existed don't have a document; unranked activities don't need one
-    if (isNotFoundError(error)) return null;
-    throw error;
-  });
+  const preferences = await getActivityPreferencesDocIfExists(sessionId, sectionId, transaction);
+  // Unranked activities don't need a document
   if (!preferences) return async () => {};
 
   let ownerIds: number[];
@@ -102,7 +98,7 @@ async function createActivity(req: CreateActivityRequest) {
         throw new Error("Invalid input");
       }
       const { sessionId, sectionId, blockId, ...rest } = inputValidationResult.data;
-      if (Object.values(sectionSchedule.blocks[blockId].activities).some((act) => act.name === rest.name)) {
+      if (Object.values(sectionSchedule.blocks[blockId].activities).some((act) => act.name.trim() === rest.name)) {
         throw new Error("Cannot have multiple activities in the same block with the same name");
       }
       const writePreferences = await prepareActivityPreferences(inputValidationResult.data, sectionSchedule.type, transaction);

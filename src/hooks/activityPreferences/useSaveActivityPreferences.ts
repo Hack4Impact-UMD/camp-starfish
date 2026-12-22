@@ -1,9 +1,8 @@
 import { db } from "@/config/firebase";
-import { getActivityPreferencesDoc, setActivityPreferencesDoc, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
-import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
+import { getActivityPreferencesDocIfExists, setActivityPreferencesDoc, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { getSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { ActivityPreferencesDoc } from "@/data/firestore/types/documents";
-import { UNRANKED } from "@/features/scheduling/preferences/preferenceGroups";
+import { hasSameRanks, UNRANKED } from "@/features/scheduling/preferences/preferenceGroups";
 import { ActivityPreferences, BlockActivityPreferences } from "@/types/scheduling/schedulingTypes";
 import { getEmptyActivityPreferencesDoc } from "@/types/scheduling/schedulingUtils";
 import { UUIDV4Schema } from "@/types/utils/idTypes";
@@ -20,21 +19,25 @@ const SaveActivityPreferencesRequestSchema = z.object({
   /** Only the changed ranks, by block, then camper ID (or bunk number), then program area ID (or activity name). null clears a rank. */
   changes: z.record(z.string(), z.record(z.string(), z.record(z.string(), RankSchema))),
 });
-type SaveActivityPreferencesRequest = z.input<typeof SaveActivityPreferencesRequestSchema>;
+type SaveActivityPreferencesRequest = z.input<typeof SaveActivityPreferencesRequestSchema> & {
+  /** The saved preferences the changes were made to */
+  base: ActivityPreferences;
+};
 
-/** Only touches the changed ranks, so it keeps anything saved by someone else in the meantime. */
+/**
+ * Only touches the changed campers or bunks, so it keeps anything saved for others in the meantime. Fails if one of
+ * the changed ones was also changed by someone else, since the combined ranks could have duplicates.
+ */
 async function saveActivityPreferences(req: SaveActivityPreferencesRequest): Promise<ActivityPreferences> {
-  const { sessionId, sectionId, changes } = SaveActivityPreferencesRequestSchema.parse(req);
+  const { base, ...rest } = req;
+  const { sessionId, sectionId, changes } = SaveActivityPreferencesRequestSchema.parse(rest);
   return runTransaction(db, async (tx: Transaction) => {
     const schedule = await getSectionScheduleDoc(sessionId, sectionId, tx);
-    // Sections created before preferences existed don't have a document yet
-    const current = await getActivityPreferencesDoc(sessionId, sectionId, tx).catch((error) => {
-      if (isNotFoundError(error)) return null;
-      throw error;
-    });
+    const current = await getActivityPreferencesDocIfExists(sessionId, sectionId, tx);
 
     const blocks: ActivityPreferences["blocks"] = { ...current?.blocks };
     const updates: Record<string, Record<string, number>> = {};
+    const conflictingOwnerIds = new Set<number>();
     for (const [id, owners] of Object.entries(changes)) {
       const blockId = UUIDV4Schema.parse(id);
       if (!(blockId in schedule.blocks)) {
@@ -42,13 +45,23 @@ async function saveActivityPreferences(req: SaveActivityPreferencesRequest): Pro
       }
       const block: BlockActivityPreferences = { ...blocks[blockId] };
       for (const [ownerId, ranks] of objectEntries(owners)) {
-        const row = { ...block[Number(ownerId)] };
+        const saved = block[Number(ownerId)];
+        const row = { ...saved };
         for (const [key, rank] of Object.entries(ranks)) row[key] = rank ?? UNRANKED;
+        // Already having the new ranks isn't a conflict: Firestore can rerun this after its own write went through
+        if (!hasSameRanks(saved, base.blocks[blockId]?.[Number(ownerId)]) && !hasSameRanks(saved, row)) {
+          conflictingOwnerIds.add(Number(ownerId));
+        }
         block[Number(ownerId)] = row;
         // Written as one map per camper or bunk so activity names containing "." stay literal keys instead of nested field paths
         updates[`blocks.${blockId}.${ownerId}`] = row;
       }
       blocks[blockId] = block;
+    }
+
+    if (conflictingOwnerIds.size > 0) {
+      const owners = schedule.type === "BUNK-JAMBO" ? "bunk(s)" : "camper(s)";
+      throw new Error(`Someone else just changed the ranks of ${conflictingOwnerIds.size} ${owners} you edited. Check the updated table, then save again`);
     }
 
     if (current) {
@@ -68,6 +81,10 @@ export default function useSaveActivityPreferences() {
       // Written to the cache instead of only invalidated, because schedule generation reads whatever is cached
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, data);
+    },
+    // Shows what someone else saved, so the unsaved edits are compared and checked against that
+    onError: (_error, { sessionId, sectionId }, _onMutateResult, { client }) => {
+      client.invalidateQueries({ queryKey: getUseActivityPreferencesOptions({ sessionId, sectionId }).queryKey });
     },
   });
 }

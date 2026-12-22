@@ -1,5 +1,5 @@
 import { db } from "@/config/firebase";
-import { updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
+import { getActivityPreferencesDocIfExists, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { listBunkDocs } from "@/data/firestore/bunks";
 import { getSectionDoc } from "@/data/firestore/sections";
 import { updateSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
@@ -33,6 +33,7 @@ async function createBlock(req: CreateBlockRequest) {
     const preferenceOwnerIds = section.type === "BUNK-JAMBO"
       ? (await listBunkDocs(sessionId)).docs.map((bunk) => bunk.bunkNum)
       : SessionUtils.camperIds(await getSessionDoc(sessionId, tx));
+    const preferences = await getActivityPreferencesDocIfExists(sessionId, sectionId, tx);
     const sectionScheduleUpdate = updateSectionScheduleDoc(sessionId, sectionId, {
       [`blocks.${blockId}`]: {
         activities: {},
@@ -41,7 +42,7 @@ async function createBlock(req: CreateBlockRequest) {
         endTime: Timestamp.fromDate(endTime.toDate())
       } satisfies BlockDoc
     } as unknown as UpdateData<SectionScheduleDoc>, tx);
-    const activityPrefsUpdate = updateActivityPreferencesDoc(sessionId, sectionId, {
+    const activityPrefsUpdate = preferences && updateActivityPreferencesDoc(sessionId, sectionId, {
       [`blocks.${blockId}`]: Object.fromEntries(preferenceOwnerIds.map((ownerId) => [ownerId, {}]))
     }, tx);
     await Promise.all([sectionScheduleUpdate, activityPrefsUpdate]);
