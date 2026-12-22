@@ -10,7 +10,8 @@ export default function useProgramAreaBatch(ids: string[]) {
       const queryIds = ids.filter(id => !queryClient.getQueryData(['programAreas', id]));
       const programAreas = await batchGetProgramAreaDocs(queryIds);
       programAreas.forEach(programArea => queryClient.setQueryData(['programAreas', programArea.id], programArea));
-      return ids.map(id => queryClient.getQueryData(['programAreas', id]) as ProgramArea);
+      // Areas without a document are left out
+      return ids.map(id => queryClient.getQueryData<ProgramArea>(['programAreas', id])).filter(programArea => !!programArea);
     }) : skipToken
   })
 }
