@@ -99,12 +99,12 @@ service cloud.firestore {
     
     match /programAreas/{areaId} {
       allow read: if isStaffOrAdmin();
-      allow write: if isStaffOrAdmin();
+      allow write: if isAdmin();
     }
     
     match /posts/{postId} {
       allow read: if isStaffOrAdmin();
-      allow write: if isStaffOrAdmin();
+      allow write: if isAdmin();
     }
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Tests for the session/schedule rules in firestore.rules.
+ * Tests for the session/schedule, programAreas and posts rules in firestore.rules.
  * Run with `npm run test:rules` (starts the Firestore emulator, runs these tests, then stops it).
  */
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -39,6 +39,9 @@ const CAMPER_ID = 4;
 
 // Subcollections of a session that follow the same rules as the session itself
 const SESSION_SUBCOLLECTIONS = ["attendees", "bunks", "nightSchedules", "freeplays", "daysOffSchedule"];
+
+// Root collections that all STAFF can read but only ADMINs can write
+const ADMIN_MANAGED_COLLECTIONS = ["programAreas", "posts"];
 
 let testEnv: RulesTestEnvironment;
 
@@ -93,6 +96,9 @@ beforeEach(async () => {
     await setDoc(doc(db, publishedSchedulePath(UNPUBLISHED_SECTION_ID)), { blocks: {} });
     for (const subcollection of SESSION_SUBCOLLECTIONS) {
       await setDoc(doc(db, `${sessionPath()}/${subcollection}/doc`), { test: true });
+    }
+    for (const collectionName of ADMIN_MANAGED_COLLECTIONS) {
+      await setDoc(doc(db, `${collectionName}/doc`), { test: true });
     }
   });
 });
@@ -277,3 +283,39 @@ describe("Other users", () => {
     });
   }
 });
+
+for (const collectionName of ADMIN_MANAGED_COLLECTIONS) {
+  describe(collectionName, () => {
+    const existingPath = `${collectionName}/doc`;
+    const newPath = `${collectionName}/new-doc`;
+
+    test("ADMIN can read, list, create, update and delete", async () => {
+      const db = admin().firestore();
+      await assertSucceeds(read(admin(), existingPath));
+      await assertSucceeds(getDocs(collection(db, collectionName)));
+      await assertSucceeds(write(admin(), newPath));
+      await assertSucceeds(updateDoc(doc(db, existingPath), { test: false }));
+      await assertSucceeds(deleteDoc(doc(db, existingPath)));
+    });
+
+    test("STAFF can read and list, but can't create, update or delete", async () => {
+      const db = sessionStaff().firestore();
+      await assertSucceeds(read(sessionStaff(), existingPath));
+      await assertSucceeds(getDocs(collection(db, collectionName)));
+      await assertFails(write(sessionStaff(), newPath));
+      await assertFails(updateDoc(doc(db, existingPath), { test: false }));
+      await assertFails(deleteDoc(doc(db, existingPath)));
+    });
+
+    for (const [name, context] of [["CAMPER", camper], ["unauthenticated", unauthenticated]] as const) {
+      test(`${name} can't read, list, create, update or delete`, async () => {
+        const db = context().firestore();
+        await assertFails(read(context(), existingPath));
+        await assertFails(getDocs(collection(db, collectionName)));
+        await assertFails(write(context(), newPath));
+        await assertFails(updateDoc(doc(db, existingPath), { test: false }));
+        await assertFails(deleteDoc(doc(db, existingPath)));
+      });
+    }
+  });
+}
