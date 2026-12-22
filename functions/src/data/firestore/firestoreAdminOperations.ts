@@ -217,7 +217,8 @@ export async function executeAggregationQuery<DbModelType extends DocumentData>(
     const aggregationQueryObj = queryObj.aggregate(aggregationObj);
     const aggregateSnapshot = await (transaction ? transaction.get(aggregationQueryObj) : aggregationQueryObj.get());
     return aggregateSnapshot.data();
-  } catch {
+  } catch (error: unknown) {
+    if (options.transaction) throw error;
     throw Error("Failed to execute aggregation");
   }
 }
