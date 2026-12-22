@@ -118,10 +118,10 @@ export function generateDaysOffSchedule(req: DaysOffScheduleContext): GeneratedD
     const maxOffInWeek = Math.ceil(counselors.length * days.length / DAYS_PER_WEEK);
     const numDaysOff = (group: CounselorAttendee[]) => daysOffByCounselorId[group[0].attendeeId].length;
     const isProgramCounselor = (counselor: CounselorAttendee) => isStaffAttendee(counselor) && counselor.programCounselorFor !== undefined;
-    // Place the hardest to place first: larger groups, then (in a full week, where everyone gets a day) program counselors.
-    // In a partial week that would give program counselors most of the few days off, leaving more program areas uncovered.
+    // In a full week everyone gets a day, so place the hardest to place first: larger groups, then program counselors.
+    // In a partial week that would leave more bunks and program areas uncovered, because only some people get a day.
     const orderedGroups = isPartial
-      ? groups.filter(group => group.length <= maxOffPerDay).sort((a, b) => numDaysOff(a) - numDaysOff(b) || b.length - a.length)
+      ? groups.filter(group => group.length <= maxOffPerDay).sort((a, b) => numDaysOff(a) - numDaysOff(b))
       : [...groups].sort((a, b) => b.length - a.length || Number(b.some(isProgramCounselor)) - Number(a.some(isProgramCounselor)));
 
     const offByDay: CounselorAttendee[][] = days.map(() => []);
