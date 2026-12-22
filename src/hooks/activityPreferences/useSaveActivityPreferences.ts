@@ -1,11 +1,13 @@
 import { db } from "@/config/firebase";
 import { getAttendeeDoc } from "@/data/firestore/attendees";
 import { getActivityPreferencesDocIfExists, setActivityPreferencesDoc, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
+import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 import { getSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { ActivityPreferencesDoc } from "@/data/firestore/types/documents";
 import { getPreferenceGroups, getRankError, getSavedRanks, hasSameRanks, SavedPreferences, UNRANKED } from "@/features/scheduling/preferences/preferenceGroups";
 import { sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
 import { ActivityPreferences, BlockActivityPreferences } from "@/types/scheduling/schedulingTypes";
+import { AgeGroup } from "@/types/sessions/sessionTypes";
 import { getEmptyActivityPreferencesDoc } from "@/types/scheduling/schedulingUtils";
 import { UUIDV4Schema } from "@/types/utils/idTypes";
 import { objectEntries } from "@/utils/types/typeUtils";
@@ -30,6 +32,17 @@ type SaveActivityPreferencesRequest = z.input<typeof SaveActivityPreferencesRequ
 export class PreferencesChangedError extends Error {
   constructor(message: string, readonly current: ActivityPreferences) {
     super(message);
+  }
+}
+
+/** Undefined for someone who was removed from the session in the meantime. */
+async function getAgeGroup(sessionId: string, camperId: number, tx: Transaction): Promise<AgeGroup | undefined> {
+  try {
+    const attendee = await getAttendeeDoc(camperId, sessionId, tx);
+    return attendee.role === "CAMPER" ? attendee.ageGroup : undefined;
+  } catch (error) {
+    if (isNotFoundError(error)) return undefined;
+    throw error;
   }
 }
 
@@ -79,17 +92,18 @@ async function saveActivityPreferences(req: SaveActivityPreferencesRequest): Pro
     }
 
     // The page checks this too, but someone else may have changed the activities since it loaded them
-    for (const group of getPreferenceGroups(schedule, [], [])) {
-      for (const ownerId of Object.keys(changes[group.blockId] ?? {}).map(Number)) {
-        const rankError = getRankError(group.options, getSavedRanks({ sessionId, sectionId, blocks }, group, ownerId));
-        if (!rankError) continue;
-        // Campers who changed age group can have ranks left over from their old one, which don't matter
-        if (group.ageGroup) {
-          const camper = await getAttendeeDoc(ownerId, sessionId, tx);
-          if (camper.role !== "CAMPER" || camper.ageGroup !== group.ageGroup) continue;
-        }
-        throw new Error(`Someone else changed the activities: ${rankError}. Fix the marked rows, then save again`);
-      }
+    const rankErrors = getPreferenceGroups(schedule, [], []).flatMap(group =>
+      Object.keys(changes[group.blockId] ?? {}).map(Number).flatMap(ownerId => {
+        const message = getRankError(group.options, getSavedRanks({ sessionId, sectionId, blocks }, group, ownerId));
+        return message ? [{ ownerId, ageGroup: group.ageGroup, message }] : [];
+      })
+    );
+    // A bundle's groups are split by age group, and ranks for the other age group's activities don't matter
+    const camperIds = [...new Set(rankErrors.filter(({ ageGroup }) => ageGroup).map(({ ownerId }) => ownerId))];
+    const ageGroups = new Map(await Promise.all(camperIds.map(async id => [id, await getAgeGroup(sessionId, id, tx)] as const)));
+    const rankError = rankErrors.find(({ ownerId, ageGroup }) => !ageGroup || ageGroups.get(ownerId) === ageGroup);
+    if (rankError) {
+      throw new Error(`Someone else changed the activities: ${rankError.message}. Fix the marked rows, then save again`);
     }
 
     if (current) {
