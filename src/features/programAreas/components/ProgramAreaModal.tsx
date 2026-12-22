@@ -37,10 +37,14 @@ function ProgramAreaModal({ programArea }: ProgramAreaModalProps) {
   const form = useForm({
     defaultValues,
     validators: { onSubmit: schema },
-    onSubmit: ({ value }) =>
-      mutation.mutate(schema.parse(value), {
-        onSuccess: () => modals.close(PROGRAM_AREA_MODAL_ID),
-      }),
+    onSubmit: ({ value }) => {
+      const options = { onSuccess: () => modals.close(PROGRAM_AREA_MODAL_ID) };
+      if (programArea) {
+        updateProgramAreaMutation.mutate({ original: programArea, ...value }, options);
+      } else {
+        createProgramAreaMutation.mutate(value, options);
+      }
+    },
   });
 
   return (

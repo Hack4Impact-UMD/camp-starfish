@@ -1,20 +1,23 @@
 import { updatePostDoc } from "@/data/firestore/posts";
 import useNotifications from "@/features/notifications/useNotifications";
 import { PostFormData, PostFormSchema } from "@/features/posts/postSchemas";
+import { Post } from "@/types/sessions/sessionTypes";
 import { useMutation } from "@tanstack/react-query";
 import { deleteField } from "firebase/firestore";
 import { refreshCollectionQueries } from "../utils";
 
 interface UpdatePostRequest extends PostFormData {
-  id: string;
+  /** The post as it was when the form opened. Only fields that differ from it are saved, to keep other admins' changes. */
+  original: Post;
 }
 
 async function updatePost(req: UpdatePostRequest) {
+  const { original } = req;
   const { name, description, requiresAdminSupervision } = PostFormSchema.parse(req);
-  await updatePostDoc(req.id, {
-    name,
-    description: description || deleteField(),
-    requiresAdminSupervision,
+  await updatePostDoc(original.id, {
+    name: name !== original.name ? name : undefined,
+    description: description !== (original.description ?? "") ? description || deleteField() : undefined,
+    requiresAdminSupervision: requiresAdminSupervision !== original.requiresAdminSupervision ? requiresAdminSupervision : undefined,
   });
 }
 

@@ -28,7 +28,7 @@ function PostModal({ post }: PostModalProps) {
     onSubmit: ({ value }) => {
       const options = { onSuccess: () => modals.close(POST_MODAL_ID) };
       if (post) {
-        updatePostMutation.mutate({ id: post.id, ...value }, options);
+        updatePostMutation.mutate({ original: post, ...value }, options);
       } else {
         createPostMutation.mutate(value, options);
       }
