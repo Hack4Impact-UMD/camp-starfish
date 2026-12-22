@@ -12,10 +12,19 @@ import { getUseDaysOffScheduleOptions } from "@/hooks/daysOffSchedules/useDaysOf
 import { Section } from "@/types/sessions/sessionTypes";
 import { getUseSectionListOptions } from "@/hooks/sections/useSectionList";
 import { getUseBunkListOptions } from "@/hooks/bunks/useBunkList";
+import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 
 interface GenerateSectionScheduleRequest {
   sessionId: string;
   sectionId: string;
+}
+
+/** Thrown when trying again won't help. The message explains why and is ready to display. */
+export class ScheduleGenerationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ScheduleGenerationError";
+  }
 }
 
 async function generateSectionSchedule(req: GenerateSectionScheduleRequest, client: QueryClient): Promise<{ schedule: SectionSchedule; baseline: SectionSchedule }> {
@@ -23,7 +32,7 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
   const section = await client.ensureQueryData(sectionQueryOptions(sessionId, sectionId));
 
   if (!isSchedulingSection(section)) {
-    throw new Error("Cannot generate a schedule for a non-scheduling section.");
+    throw new ScheduleGenerationError("This is a common section, so it doesn't have a schedule to generate.");
   }
 
   const baseline = await getSectionScheduleDoc(sessionId, sectionId);
@@ -70,6 +79,15 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
 
 export default function useGenerateSectionSchedule() {
   return useMutation({
-    mutationFn: async (req: GenerateSectionScheduleRequest, { client }) => generateSectionSchedule(req, client)
+    mutationFn: async (req: GenerateSectionScheduleRequest, { client }) => {
+      try {
+        return await generateSectionSchedule(req, client);
+      } catch (error) {
+        if (isNotFoundError(error)) {
+          throw new ScheduleGenerationError("The schedule can't be generated because some of the section's or session's saved data is missing. Reload the page to check that the section still exists.");
+        }
+        throw error;
+      }
+    }
   })
 }
