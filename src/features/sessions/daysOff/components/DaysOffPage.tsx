@@ -92,6 +92,21 @@ function compareCounselors(a: CounselorAttendee, b: CounselorAttendee): number {
   );
 }
 
+/** Leaves out days off outside the session, whose dates may have changed since they were assigned. */
+function keepSessionDays(
+  daysOffByCounselorId: DaysOffSchedule["daysOffByCounselorId"],
+  sessionDays: Moment[],
+): DaysOffSchedule["daysOffByCounselorId"] {
+  return Object.fromEntries(
+    Object.entries(daysOffByCounselorId).map(([counselorId, daysOff]) => [
+      counselorId,
+      daysOff.filter((dayOff) =>
+        sessionDays.some((day) => day.isSame(dayOff, "day")),
+      ),
+    ]),
+  );
+}
+
 interface DaysOffDraft {
   schedule: DaysOffSchedule;
   /** The saved schedule the draft was started from. */
@@ -132,13 +147,14 @@ function DaysOffEditor(props: DaysOffEditorProps) {
     () => ({
       sessionId: session.id,
       daysOffInSession: sessionDays,
-      daysOffByCounselorId: Object.fromEntries(
-        counselors.map(({ attendeeId }) => [
-          attendeeId,
-          (savedSchedule.daysOffByCounselorId[attendeeId] ?? []).filter(
-            (dayOff) => sessionDays.some((day) => day.isSame(dayOff, "day")),
-          ),
-        ]),
+      daysOffByCounselorId: keepSessionDays(
+        Object.fromEntries(
+          counselors.map(({ attendeeId }) => [
+            attendeeId,
+            savedSchedule.daysOffByCounselorId[attendeeId] ?? [],
+          ]),
+        ),
+        sessionDays,
       ),
     }),
     [session.id, sessionDays, counselors, savedSchedule],
@@ -148,7 +164,21 @@ function DaysOffEditor(props: DaysOffEditorProps) {
     savedSchedule.daysOffByCounselorId,
   ).some((days) => days.length > 0);
 
-  const schedule = draft?.schedule ?? currentSchedule;
+  const draftSchedule = draft?.schedule;
+  const schedule = useMemo<DaysOffSchedule>(
+    () =>
+      draftSchedule
+        ? {
+            ...draftSchedule,
+            daysOffInSession: sessionDays,
+            daysOffByCounselorId: keepSessionDays(
+              draftSchedule.daysOffByCounselorId,
+              sessionDays,
+            ),
+          }
+        : currentSchedule,
+    [draftSchedule, currentSchedule, sessionDays],
+  );
   const sections = sectionsQuery.data;
   const warnings = useMemo(
     () =>
@@ -201,7 +231,12 @@ function DaysOffEditor(props: DaysOffEditorProps) {
       { sessionId: session.id },
       {
         onSuccess: ({ schedule }) =>
-          setDraft({ schedule, base: savedSchedule, isGenerated: true }),
+          // Keeps the base of an existing draft, so saving still notices what others saved since then
+          setDraft((current) => ({
+            schedule,
+            base: current?.base ?? savedSchedule,
+            isGenerated: true,
+          })),
         onError: () =>
           notifications.error("Failed to generate days off. Please try again."),
       },
@@ -246,13 +281,13 @@ function DaysOffEditor(props: DaysOffEditorProps) {
   const handleSave = () => {
     if (!draft) return;
     if (!draft.isGenerated || !hasSavedDaysOff) {
-      return save(draft.schedule, draft.base);
+      return save(schedule, draft.base);
     }
     openConfirmationModal({
       title: "Replace the saved days off?",
       message:
         "This session already has saved days off. Saving will replace all of them with this draft.",
-      onConfirm: () => save(draft.schedule, draft.base),
+      onConfirm: () => save(schedule, draft.base),
     });
   };
 

@@ -1,6 +1,7 @@
 import { db } from "@/config/firebase";
 import { createDaysOffScheduleDoc, getDaysOffScheduleDoc } from "@/data/firestore/daysOffSchedules";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
+import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import { DaysOffSchedule } from "@/types/sessions/sessionTypes";
 import { formatCalendarDay } from "@/utils/timeUtils";
 import { objectEntries } from "@/utils/types/typeUtils";
@@ -72,6 +73,12 @@ export default function useSaveDaysOffSchedule() {
       const { queryKey } = getUseDaysOffScheduleOptions(daysOffSchedule.sessionId);
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, error.currentSchedule);
+      // Someone who just joined the session can already have days off in it. Awaited so they're in the table before
+      // editing goes on, or the next save would remove their days off.
+      await Promise.all([
+        client.invalidateQueries({ queryKey: sessionQueryOptions(daysOffSchedule.sessionId).queryKey, exact: true }),
+        client.invalidateQueries({ queryKey: ["sessions", daysOffSchedule.sessionId, "attendees"] }),
+      ]);
     },
   });
 }
