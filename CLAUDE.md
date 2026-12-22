@@ -106,7 +106,7 @@ camp-starfish/
 ## 5. `functions/src/` — Cloud Functions Detail
 
 `index.ts` exports:
-- **`checkAllowlist`** (`beforeUserCreated`): looks up the email in `people`, rejects campers, unknown emails and already-linked people, stores the `uid`, and sets `role` / `campminderId` (/ `isSuperAdmin`) claims.
+- **`checkAllowlist`** (`beforeUserCreated`): only accepts Google and Microsoft sign-ins, looks up the email in `people`, rejects campers, unknown emails and already-linked people, stores the `uid`, and sets `role` / `campminderId` (/ `isSuperAdmin`) claims.
 - **`deletePerson`** (callable, ADMIN): deletes the person doc and their Auth account; refuses super admins and the caller.
 - **`processCamperCsv` / `processCounselorCsv`** (callable, ADMIN): Zod-validated; create people that don't exist yet.
 - **`onPersonCreated` / `onPersonUpdated` / `onPersonDeleted`**: keep the paged `personDirectory` collection in sync (pages are capped by entry count).
@@ -145,7 +145,7 @@ When adding new UI:
 
 - Firebase Auth (Google / Microsoft popups) with custom claims `role` and `campminderId` (person ID), set by `checkAllowlist`.
 - Client guard: `src/features/auth/RequireAuth.tsx`; pages also hide editing controls for non-ADMINs.
-- Server guard: `firestore.rules`. ADMINs read/write sessions and everything under them; STAFF can read sessions they attend (`attendeeIds.staff`) and only the **published** schedule copy (`publishedSchedule`), never the working `schedule` or `activityPreferences`. `people` is ADMIN-only; `personDirectory` is read-only for clients (Cloud Functions write it). `programAreas` and `posts` are readable by STAFF and ADMINs, writable by ADMINs only. Rules tests: `npm run test:rules`.
+- Server guard: `firestore.rules`. ADMINs read/write sessions and everything under them; STAFF can read sessions they attend (`attendeeIds.staff`) and only the **published** schedule copy (`publishedSchedule`), never the working `schedule` or `activityPreferences`. `people` and `personDirectory` are readable by ADMINs only, and only Cloud Functions write them. `programAreas` and `posts` are readable by STAFF and ADMINs, writable by ADMINs only. Rules tests: `npm run test:rules`.
 - `storage.rules` denies all access (Storage isn't used).
 
 ---

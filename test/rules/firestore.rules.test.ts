@@ -1,5 +1,5 @@
 /**
- * Tests for the session/schedule, programAreas and posts rules in firestore.rules.
+ * Tests for the session/schedule, people, programAreas and posts rules in firestore.rules.
  * Run with `npm run test:rules` (starts the Firestore emulator, runs these tests, then stops it).
  */
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -42,6 +42,9 @@ const SESSION_SUBCOLLECTIONS = ["attendees", "bunks", "nightSchedules", "freepla
 
 // Root collections that all STAFF can read but only ADMINs can write
 const ADMIN_MANAGED_COLLECTIONS = ["programAreas", "posts"];
+
+// Root collections that only ADMINs can read, and only Cloud Functions (Admin SDK) write
+const FUNCTION_MANAGED_COLLECTIONS = ["people", "personDirectory"];
 
 let testEnv: RulesTestEnvironment;
 
@@ -97,7 +100,7 @@ beforeEach(async () => {
     for (const subcollection of SESSION_SUBCOLLECTIONS) {
       await setDoc(doc(db, `${sessionPath()}/${subcollection}/doc`), { test: true });
     }
-    for (const collectionName of ADMIN_MANAGED_COLLECTIONS) {
+    for (const collectionName of [...ADMIN_MANAGED_COLLECTIONS, ...FUNCTION_MANAGED_COLLECTIONS]) {
       await setDoc(doc(db, `${collectionName}/doc`), { test: true });
     }
   });
@@ -315,6 +318,32 @@ for (const collectionName of ADMIN_MANAGED_COLLECTIONS) {
         await assertFails(write(context(), newPath));
         await assertFails(updateDoc(doc(db, existingPath), { test: false }));
         await assertFails(deleteDoc(doc(db, existingPath)));
+      });
+    }
+  });
+}
+
+for (const collectionName of FUNCTION_MANAGED_COLLECTIONS) {
+  describe(collectionName, () => {
+    const existingPath = `${collectionName}/doc`;
+    const assertCantWrite = async (context: RulesTestContext) => {
+      const db = context.firestore();
+      await assertFails(write(context, `${collectionName}/new-doc`));
+      await assertFails(updateDoc(doc(db, existingPath), { test: false }));
+      await assertFails(deleteDoc(doc(db, existingPath)));
+    };
+
+    test("ADMIN can read and list, but can't create, update or delete", async () => {
+      await assertSucceeds(read(admin(), existingPath));
+      await assertSucceeds(getDocs(collection(admin().firestore(), collectionName)));
+      await assertCantWrite(admin());
+    });
+
+    for (const [name, context] of [["STAFF", sessionStaff], ["CAMPER", camper], ["unauthenticated", unauthenticated]] as const) {
+      test(`${name} can't read, list, create, update or delete`, async () => {
+        await assertFails(read(context(), existingPath));
+        await assertFails(getDocs(collection(context().firestore(), collectionName)));
+        await assertCantWrite(context());
       });
     }
   });
