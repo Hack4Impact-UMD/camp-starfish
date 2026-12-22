@@ -4,6 +4,7 @@ import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import { CounselorAttendee, DaysOffSchedule, Session } from "@/types/sessions/sessionTypes";
 import { isAdminAttendee, isStaffAttendee } from "@/types/sessions/sessionTypeGuards";
 import { groupBy } from "@/utils/data/groupBy";
+import partition from "@/utils/data/partition";
 import shuffle from "@/utils/data/shuffle";
 import { toRecord } from "@/utils/data/toRecord";
 import { isDayInRange } from "@/utils/timeUtils";
@@ -30,9 +31,11 @@ export interface SessionWeek {
 export type DaysOffWarning =
   | { code: "NO_SESSION_DAYS" }
   | { code: "NO_COUNSELORS" }
+  | { code: "COUNSELORS_WITHOUT_ANY_DAY_OFF"; counselorIds: number[] }
   | { code: "COUNSELORS_WITHOUT_DAY_OFF"; week: SessionWeek; counselorIds: number[] }
   | { code: "BUNK_WITHOUT_COUNSELORS"; day: Moment; bunk: number }
   | { code: "SECTION_WITHOUT_COUNSELORS"; section: DaysOffSection }
+  | { code: "SECTION_WITHOUT_ADMINS"; section: DaysOffSection }
   | { code: "PROGRAM_AREA_WITHOUT_COUNSELORS"; section: DaysOffSection; programAreaId: string; counselorIds: number[] }
   | { code: "YES_YES_DAYS_OFF_DIFFER"; counselorIds: number[] }
   | { code: "YES_YES_NOT_MUTUAL"; counselorId: number; listedCounselorId: number };
@@ -93,7 +96,8 @@ export interface GeneratedDaysOffSchedule {
  *
  * - A day never has more counselors off than an even spread over a full week needs, so a partial week only has room for
  *   a proportional share of the counselors. Whoever has had the fewest days off goes first; the rest are reported in the warnings.
- * - Counselors who list each other on their yes-yes lists get the same days off, even if that takes a day over its limit.
+ * - Counselors who list each other on their yes-yes lists get the same days off. In a full week that can take a day over its
+ *   limit; in a partial week, groups larger than the limit get no day off.
  * - Where the limits allow, a bunk keeps at least one counselor each day, and a program area keeps at least one
  *   program counselor in each section that has activities for it.
  *
@@ -115,19 +119,25 @@ export function generateDaysOffSchedule(req: DaysOffScheduleContext): GeneratedD
     const numDaysOff = (group: CounselorAttendee[]) => daysOffByCounselorId[group[0].attendeeId].length;
     const isProgramCounselor = (counselor: CounselorAttendee) => isStaffAttendee(counselor) && counselor.programCounselorFor !== undefined;
     // In a full week everyone gets a day, so place the hardest to place first: larger groups, then program counselors
-    const orderedGroups = [...groups].sort((a, b) =>
-      numDaysOff(a) - numDaysOff(b)
-      || (isPartial ? 0 : b.length - a.length || Number(b.some(isProgramCounselor)) - Number(a.some(isProgramCounselor)))
-    );
+    const orderedGroups = isPartial
+      ? groups.filter(group => group.length <= maxOffPerDay).sort((a, b) => numDaysOff(a) - numDaysOff(b))
+      : [...groups].sort((a, b) => b.length - a.length || Number(b.some(isProgramCounselor)) - Number(a.some(isProgramCounselor)));
 
     const offByDay: CounselorAttendee[][] = days.map(() => []);
     let numOffInWeek = 0;
+    let fewestDaysOffSkipped = Infinity;
     for (const group of orderedGroups) {
-      // A group larger than a limit can still be placed if nobody else counts towards that limit yet
-      if (isPartial && numOffInWeek > 0 && numOffInWeek + group.length > maxOffInWeek) continue;
       const dayIndexes = days.map((_, index) => index);
+      // In a full week, a group larger than the limit can still have a day to itself
       const openDayIndexes = dayIndexes.filter(index => offByDay[index].length === 0 || offByDay[index].length + group.length <= maxOffPerDay);
-      if (isPartial && openDayIndexes.length === 0) continue;
+      if (isPartial) {
+        // Don't give anyone another day ahead of a group that has had fewer but didn't fit this week
+        if (numDaysOff(group) > fewestDaysOffSkipped) break;
+        if (openDayIndexes.length === 0 || numOffInWeek + group.length > maxOffInWeek) {
+          fewestDaysOffSkipped = numDaysOff(group);
+          continue;
+        }
+      }
 
       const candidates = (openDayIndexes.length > 0 ? openDayIndexes : dayIndexes).map(index => ({
         index,
@@ -202,8 +212,11 @@ export function getDaysOffWarnings(schedule: DaysOffSchedule, context: DaysOffSc
   const daysOffOf = (counselorId: number) => schedule.daysOffByCounselorId[counselorId] ?? [];
   const isOff = (counselorId: number, day: Moment) => daysOffOf(counselorId).some(dayOff => dayOff.isSame(day, "day"));
 
+  const hasDayOff = (counselorId: number) => sessionDays.some(day => isOff(counselorId, day));
+  const { trueGroup: idsWithDayOff, falseGroup: idsWithoutDayOff } = partition(counselors.map(counselor => counselor.attendeeId), hasDayOff);
+  if (idsWithoutDayOff.length > 0) warnings.push({ code: "COUNSELORS_WITHOUT_ANY_DAY_OFF", counselorIds: idsWithoutDayOff });
   for (const week of getSessionWeeks(sessionDays)) {
-    const counselorIds = counselors.map(counselor => counselor.attendeeId).filter(id => !week.days.some(day => isOff(id, day)));
+    const counselorIds = idsWithDayOff.filter(id => !week.days.some(day => isOff(id, day)));
     if (counselorIds.length > 0) warnings.push({ code: "COUNSELORS_WITHOUT_DAY_OFF", week, counselorIds });
   }
 
@@ -222,6 +235,8 @@ export function getDaysOffWarnings(schedule: DaysOffSchedule, context: DaysOffSc
       warnings.push({ code: "SECTION_WITHOUT_COUNSELORS", section });
       continue;
     }
+    const admins = counselors.filter(isAdminAttendee);
+    if (admins.length > 0 && admins.every(isUnavailable)) warnings.push({ code: "SECTION_WITHOUT_ADMINS", section });
     for (const programAreaId of section.programAreaIds) {
       const programCounselors = counselors.filter(counselor => isProgramCounselorFor(counselor, programAreaId));
       if (programCounselors.length > 0 && programCounselors.every(isUnavailable)) {

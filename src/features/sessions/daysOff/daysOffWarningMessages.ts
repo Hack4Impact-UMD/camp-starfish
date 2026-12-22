@@ -9,6 +9,8 @@ export function getDaysOffWarningMessage(warning: DaysOffWarning, getName: (coun
       return "The session has no days. Check its start and end dates.";
     case "NO_COUNSELORS":
       return "The session has no staff or admins to give days off to.";
+    case "COUNSELORS_WITHOUT_ANY_DAY_OFF":
+      return `No day off in the whole session: ${getNames(warning.counselorIds)}.`;
     case "COUNSELORS_WITHOUT_DAY_OFF": {
       const { days, isPartial } = warning.week;
       const range = days.length === 1 ? days[0].format(DAY_FORMAT) : `${days[0].format(DAY_FORMAT)} – ${days[days.length - 1].format(DAY_FORMAT)}`;
@@ -18,6 +20,8 @@ export function getDaysOffWarningMessage(warning: DaysOffWarning, getName: (coun
       return `All staff in bunk ${warning.bunk} are off on ${warning.day.format(DAY_FORMAT)}.`;
     case "SECTION_WITHOUT_COUNSELORS":
       return `Every counselor has a day off during ${warning.section.name}, so nobody can be scheduled for it. A day off makes a counselor unavailable for the whole section.`;
+    case "SECTION_WITHOUT_ADMINS":
+      return `Every admin has a day off during ${warning.section.name}, so its activities won't have an administrator.`;
     case "PROGRAM_AREA_WITHOUT_COUNSELORS":
       return `All program counselors for ${warning.programAreaId} have a day off during ${warning.section.name}, so none can be scheduled for it: ${getNames(warning.counselorIds)}.`;
     case "YES_YES_DAYS_OFF_DIFFER":
