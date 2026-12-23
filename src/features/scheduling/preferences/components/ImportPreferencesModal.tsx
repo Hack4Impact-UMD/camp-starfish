@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Alert, Button, Loader, ScrollArea, Text } from "@mantine/core";
 import { Dropzone } from "@mantine/dropzone";
 import { modals } from "@mantine/modals";
@@ -23,6 +24,7 @@ function ImportPreferencesModal(props: ImportPreferencesModalProps) {
     mutationFn: async (file: File) =>
       parsePreferencesCsv(await file.text(), groups, ownerType),
   });
+  const [isFileRejected, setIsFileRejected] = useState(false);
   const result = parseMutation.data;
   const isValid = result !== undefined && result.errors.length === 0;
   const owners = ownerType === "BUNK" ? "bunk(s)" : "camper(s)";
@@ -33,7 +35,15 @@ function ImportPreferencesModal(props: ImportPreferencesModalProps) {
         {`Fill in the CSV template for this section, then upload it here. In each block where a ${ownerType === "BUNK" ? "bunk" : "camper"} has any ranks in the file, they replace all of their current ranks for that block. Blocks left blank aren't changed.`}
       </Text>
       <Dropzone
-        onDrop={(files) => parseMutation.mutate(files[0])}
+        onDrop={(files) => {
+          setIsFileRejected(false);
+          parseMutation.mutate(files[0]);
+        }}
+        onReject={() => {
+          setIsFileRejected(true);
+          // Forget the previous file, so it can't be imported by mistake
+          parseMutation.reset();
+        }}
         maxFiles={1}
         // Windows often reports CSV files exported from Excel as application/vnd.ms-excel
         accept={{ "text/csv": [".csv"], "application/vnd.ms-excel": [".csv"] }}
@@ -46,6 +56,11 @@ function ImportPreferencesModal(props: ImportPreferencesModalProps) {
             : "Upload a preferences CSV file here (Max: 5MB)"}
         </Text>
       </Dropzone>
+      {isFileRejected && (
+        <Text className="text-error text-sm text-center" role="alert">
+          That file can&apos;t be used. Upload a single CSV file of up to 5MB.
+        </Text>
+      )}
       {parseMutation.isPending && <Loader className="self-center" size="xs" />}
       {parseMutation.isError && (
         <Text className="text-error text-sm text-center">
