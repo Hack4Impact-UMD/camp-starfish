@@ -8,4 +8,5 @@ export const CreateBlockRequestSchema = z.object({
   endTime: TimeOnlyMomentSchema
 }).refine((req) => req.endTime.isAfter(req.startTime), {
   error: "End time must be after start time"
-});export type CreateBlockRequest = z.infer<typeof CreateBlockRequestSchema>;
+});
+export type CreateBlockRequest = z.infer<typeof CreateBlockRequestSchema>;

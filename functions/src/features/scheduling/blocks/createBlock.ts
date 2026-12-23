@@ -11,10 +11,10 @@ import * as SessionTypeGuards from "@/types/sessions/sessionTypeGuards";
 import { updateActivityPreferencesDoc } from "../../../data/firestore/activityPreferences";
 import { getSectionDoc } from "../../../data/firestore/sections";
 import { listBunkDocs } from "../../../data/firestore/bunks";
+import moment from "moment";
 
 async function createBlock(req: CreateBlockRequest) {
-  const valResult = CreateBlockRequestSchema.parse(req);
-  const { sessionId, sectionId, startTime, endTime } = valResult;
+  const { sessionId, sectionId, startTime, endTime } = req;
   const blockId = uuidv4();
   await adminDb.runTransaction(async (tx: Transaction) => {
     const section = await getSectionDoc(sessionId, sectionId, tx);
@@ -60,7 +60,14 @@ const createBlockCloudFunction = onCall(async (req) => {
     throw new HttpsError("permission-denied", "You do not have permission to perform this action.");
   }
 
-  const valResult = CreateBlockRequestSchema.safeParse(req.data);
+  const deserializedData = JSON.parse(req.data);
+  const createBlockRequest = {
+    ...deserializedData,
+    startTime: moment(deserializedData.startTime),
+    endTime: moment(deserializedData.endTime),
+  }
+
+  const valResult = CreateBlockRequestSchema.safeParse(createBlockRequest);
   if (!valResult.success) {
     throw new HttpsError("invalid-argument", "Invalid input");
   }

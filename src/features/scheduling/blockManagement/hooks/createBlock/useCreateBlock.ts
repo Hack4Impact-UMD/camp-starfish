@@ -1,21 +1,12 @@
-import { db, functions } from "@/config/firebase";
-import { updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
-import { updateSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
-import { BlockDoc, SectionScheduleDoc } from "@/data/firestore/types/documents";
-import { uuidv4 } from "@/types/utils/idTypes";
-import { TimeOnlyMomentSchema } from "@/utils/timeUtils";
+import { functions } from "@/config/firebase";
 import { useMutation } from "@tanstack/react-query";
-import { runTransaction, Timestamp, Transaction, UpdateData } from "firebase/firestore";
-import z from "zod";
-import * as SessionUtils from "@/types/sessions/sessionUtils";
-import { getSessionDoc } from "@/data/firestore/sessions";
 import { httpsCallable } from "firebase/functions";
 import { CreateBlockRequest, CreateBlockRequestSchema } from "./createBlockValidators";
 
 async function createBlock(req: CreateBlockRequest) {
   const valResult = CreateBlockRequestSchema.safeParse(req);
   if (!valResult.success) { throw new Error("Invalid input"); }
-  return await httpsCallable(functions, "createBlock")(valResult.data);
+  return await httpsCallable(functions, "createBlock")(JSON.stringify(valResult.data));
 }
 
 export default function useCreateBlock() {
