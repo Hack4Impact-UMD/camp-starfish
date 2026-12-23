@@ -105,14 +105,16 @@ export function EditSectionModalContent(props: EditSectionModalContentProps) {
   const updateSectionMutation = useUpdateSection();
   const deleteSectionMutation = useDeleteSection();
 
+  const trimmedName = name.trim();
+
   const handleSubmit = () => {
-    if (!dateRange[0] || !dateRange[1] || !name || !scheduleType) return;
+    if (!dateRange[0] || !dateRange[1] || !trimmedName || !scheduleType) return;
     if (isEditMode) {
       updateSectionMutation.mutate(
         {
           sessionId: section.sessionId,
           sectionId: section.id,
-          name: section.name !== name ? name : undefined,
+          name: section.name !== trimmedName ? trimmedName : undefined,
           startDate: moment(dateRange[0]).isSame(section.startDate, "day") ? undefined : moment(dateRange[0]),
           endDate: moment(dateRange[1]).isSame(section.endDate, "day") ? undefined : moment(dateRange[1]),
           type: scheduleType !== section.type ? scheduleType : undefined,
@@ -126,7 +128,7 @@ export function EditSectionModalContent(props: EditSectionModalContentProps) {
       createSectionMutation.mutate(
         {
           sessionId: session.id,
-          name,
+          name: trimmedName,
           startDate: moment(dateRange[0]),
           endDate: moment(dateRange[1]),
           type: scheduleType,
@@ -252,7 +254,7 @@ export function EditSectionModalContent(props: EditSectionModalContentProps) {
                 ? updateSectionMutation.isPending
                 : createSectionMutation.isPending
             }
-            disabled={!name || !dateRange[0] || !dateRange[1] || !scheduleType || mutationIsPending}
+            disabled={!trimmedName || !dateRange[0] || !dateRange[1] || !scheduleType || mutationIsPending}
           >
             {isEditMode ? "Update Section" : "Create Section"}
           </Button>

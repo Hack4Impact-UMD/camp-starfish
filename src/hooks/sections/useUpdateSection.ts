@@ -75,10 +75,16 @@ export default function useUpdateSection() {
   const { error } = useNotifications();
   return useMutation({
     mutationFn: (req: UpdateSectionRequest) => updateSection(req),
-    onSuccess: (_data, { sessionId }, _result, { client }) =>
+    onSuccess: (_data, { sessionId, sectionId, type }, _result, { client }) => {
+      if (type) {
+        // Everything under the section (longer keys than its own) was reset, so the old data isn't shown while it's refetched
+        const sectionKey = ['sessions', sessionId, 'sections', sectionId];
+        client.removeQueries({ queryKey: sectionKey, predicate: (query) => query.queryKey.length > sectionKey.length });
+      }
       // Covers the section lists as well as the section itself and everything under it.
       // Returned so the modal closes once they're loaded, and reopening it starts from the new values.
-      client.invalidateQueries({ queryKey: ['sessions', sessionId, 'sections'] }),
+      return client.invalidateQueries({ queryKey: ['sessions', sessionId, 'sections'] });
+    },
     onError: (err, { sessionId }, _result, { client }) => {
       error(`Failed to update section: ${err.message}`);
       // So reopening the form starts from the latest dates and type
