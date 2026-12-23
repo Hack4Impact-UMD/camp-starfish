@@ -354,7 +354,7 @@ function DaysOffEditor(props: DaysOffEditorProps) {
           </Button>
         </Alert>
       )}
-      {sectionsQuery.isError ? (
+      {sectionsQuery.isError && !sections ? (
         <Alert color="yellow" title="Sections could not be checked">
           The number of counselors and admins available for each section
           can&apos;t be shown, and conflicts with sections or program areas may

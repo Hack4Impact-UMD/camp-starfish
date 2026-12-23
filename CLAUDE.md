@@ -183,7 +183,7 @@ Block times are stored as time-only values on 1970-01-01; a block repeats on eac
 - **To change it**, update all of these together:
   - Generation: `generateBundleSchedule.ts`, `generateBunkJamboreeSchedule.ts`, `generateNonBunkJamboreeSchedule.ts`
   - Validation: `validateSectionSchedule.ts` (`SCHEDULED_ON_DAY_OFF`) and `dayOffsDuringSection` in `validationUtils.ts`
-  - Days off: `hasDayOffInSection` (used by `getDaysOffWarnings` and `getSectionAvailability`) in `generateDaysOffSchedule.ts`, and the text in `daysOffWarningMessages.ts` and `SectionAvailabilityTable.tsx`
+  - Days off: `hasDayOffInSection` (used by `getDayOffCosts`, `getDaysOffWarnings` and `getSectionAvailability`) in `generateDaysOffSchedule.ts`, and the text in `daysOffWarningMessages.ts` and `SectionAvailabilityTable.tsx`
   - Making someone miss only their day off also needs per-day assignments or substitutes in the schedule's data model.
 - Night schedules aren't affected: they check the exact date.
 
