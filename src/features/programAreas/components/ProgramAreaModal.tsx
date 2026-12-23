@@ -87,6 +87,7 @@ function ProgramAreaModal({ programArea }: ProgramAreaModalProps) {
             error={field.state.meta.errors.map((err) => err?.message).join(", ")}
             disabled={!!programArea}
             withAsterisk
+            aria-required
           />
         )}
       </form.Field>
@@ -100,6 +101,7 @@ function ProgramAreaModal({ programArea }: ProgramAreaModalProps) {
             onBlur={field.handleBlur}
             error={field.state.meta.errors.map((err) => err?.message).join(", ")}
             withAsterisk
+            aria-required
           />
         )}
       </form.Field>
@@ -122,7 +124,7 @@ function ProgramAreaModal({ programArea }: ProgramAreaModalProps) {
             description={
               requiredArea
                 ? "Fixed for this area because schedule generation relies on them."
-                : "New activities in this area can only be created for these age groups."
+                : "Pick at least one. New activities in this area can only be created for these age groups."
             }
             // Shown without changing the field, so the selection comes back if the code changes again
             value={requiredArea?.ageGroups ?? field.state.value}

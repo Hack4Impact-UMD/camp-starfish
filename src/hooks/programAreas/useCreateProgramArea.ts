@@ -7,7 +7,7 @@ import { getRequiredProgramArea } from "@/features/programAreas/requiredProgramA
 import { ProgramArea } from "@/types/scheduling/schedulingTypes";
 import { useMutation } from "@tanstack/react-query";
 import { runTransaction, Transaction } from "firebase/firestore";
-import { refreshCollectionQueries } from "../utils";
+import { refreshCollectionQueries } from "@/hooks/utils";
 
 export async function getProgramAreaIfExists(id: string, transaction: Transaction): Promise<ProgramArea | null> {
   try {

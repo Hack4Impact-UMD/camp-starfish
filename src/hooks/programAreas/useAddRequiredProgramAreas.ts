@@ -4,8 +4,8 @@ import useNotifications from "@/features/notifications/useNotifications";
 import { REQUIRED_PROGRAM_AREAS } from "@/features/programAreas/requiredProgramAreas";
 import { useMutation } from "@tanstack/react-query";
 import { runTransaction, Transaction } from "firebase/firestore";
-import { refreshCollectionQueries } from "../utils";
-import { getProgramAreaIfExists } from "./useCreateProgramArea";
+import { refreshCollectionQueries } from "@/hooks/utils";
+import { getProgramAreaIfExists } from "@/hooks/programAreas/useCreateProgramArea";
 
 /** Creates the required program areas that don't exist and restores those not marked as active (pickers only list areas where isDeleted is false). */
 async function addRequiredProgramAreas() {

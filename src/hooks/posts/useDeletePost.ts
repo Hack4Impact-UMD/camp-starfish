@@ -1,7 +1,7 @@
 import { deletePostDoc } from "@/data/firestore/posts";
 import useNotifications from "@/features/notifications/useNotifications";
 import { useMutation } from "@tanstack/react-query";
-import { refreshCollectionQueries } from "../utils";
+import { refreshCollectionQueries } from "@/hooks/utils";
 
 interface DeletePostRequest {
   id: string;

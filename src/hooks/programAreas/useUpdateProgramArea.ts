@@ -7,7 +7,7 @@ import { ProgramArea } from "@/types/scheduling/schedulingTypes";
 import { AgeGroup } from "@/types/sessions/sessionTypes";
 import { useMutation } from "@tanstack/react-query";
 import { deleteField, runTransaction, Transaction } from "firebase/firestore";
-import { refreshCollectionQueries } from "../utils";
+import { refreshCollectionQueries } from "@/hooks/utils";
 
 interface UpdateProgramAreaRequest extends ProgramAreaFormData {
   /** The area as it was when the form opened. Only fields that differ from it are saved, to keep other admins' changes. */

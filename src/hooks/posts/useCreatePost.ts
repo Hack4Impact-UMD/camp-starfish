@@ -3,7 +3,7 @@ import useNotifications from "@/features/notifications/useNotifications";
 import { PostFormData, PostFormSchema } from "@/features/posts/postSchemas";
 import { uuidv4 } from "@/types/utils/idTypes";
 import { useMutation } from "@tanstack/react-query";
-import { refreshCollectionQueries } from "../utils";
+import { refreshCollectionQueries } from "@/hooks/utils";
 
 async function createPost(req: PostFormData) {
   const { name, description, requiresAdminSupervision } = PostFormSchema.parse(req);

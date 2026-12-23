@@ -2,7 +2,7 @@
 
 import RequireAuth from "@/features/auth/RequireAuth";
 import { useAuth } from "@/features/auth/useAuth";
-import ProgramAreasPage from "./ProgramAreasPage";
+import ProgramAreasPage from "@/app/program-areas/ProgramAreasPage";
 
 export default function ProgramAreasRoute() {
   const { token } = useAuth();

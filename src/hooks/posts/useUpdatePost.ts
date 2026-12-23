@@ -4,7 +4,7 @@ import { PostFormData, PostFormSchema } from "@/features/posts/postSchemas";
 import { Post } from "@/types/sessions/sessionTypes";
 import { useMutation } from "@tanstack/react-query";
 import { deleteField } from "firebase/firestore";
-import { refreshCollectionQueries } from "../utils";
+import { refreshCollectionQueries } from "@/hooks/utils";
 
 interface UpdatePostRequest extends PostFormData {
   /** The post as it was when the form opened. Only fields that differ from it are saved, to keep other admins' changes. */

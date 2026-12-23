@@ -2,7 +2,7 @@ import { updateProgramAreaDoc } from "@/data/firestore/programAreas";
 import useNotifications from "@/features/notifications/useNotifications";
 import { getRequiredProgramArea } from "@/features/programAreas/requiredProgramAreas";
 import { useMutation } from "@tanstack/react-query";
-import { refreshCollectionQueries } from "../utils";
+import { refreshCollectionQueries } from "@/hooks/utils";
 
 interface RestoreProgramAreaRequest {
   id: string;

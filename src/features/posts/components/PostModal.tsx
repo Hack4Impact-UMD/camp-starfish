@@ -53,6 +53,7 @@ function PostModal({ post }: PostModalProps) {
             onBlur={field.handleBlur}
             error={field.state.meta.errors.map((err) => err?.message).join(", ")}
             withAsterisk
+            aria-required
           />
         )}
       </form.Field>
