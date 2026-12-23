@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { useForm } from "@tanstack/react-form";
 import z from "zod";
+import useNotifications from "@/features/notifications/useNotifications";
 import { programAreaListQueryOptions } from "@/hooks/programAreas/useProgramAreaList";
 import { ErrorBoundary } from "react-error-boundary";
 import { Suspense } from "react";
@@ -63,6 +64,7 @@ function CreateActivityModal(props: CreateActivityModalProps) {
     );
 
   const createActivityMutation = useCreateActivity();
+  const notifications = useNotifications();
 
   const validationSchema =
     sectionScheduleQuery.data.type === "BUNDLE"
@@ -85,12 +87,12 @@ function CreateActivityModal(props: CreateActivityModalProps) {
     validators: {
       onSubmit: CreateActivityFormDataSchema,
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: ({ value }) => {
       const validationResult = CreateActivityFormDataSchema.safeParse(value);
       if (!validationResult.success) {
         return;
       }
-      await createActivityMutation.mutateAsync(
+      createActivityMutation.mutate(
         {
           sessionId,
           sectionId,
@@ -99,6 +101,8 @@ function CreateActivityModal(props: CreateActivityModalProps) {
         },
         {
           onSuccess: () => modals.close(createActivityModalId(props)),
+          onError: (error) =>
+            notifications.error(error.message, "Failed to create activity"),
         },
       );
     },
@@ -229,7 +233,7 @@ function CreateActivityModal(props: CreateActivityModalProps) {
       <Button
         color="green"
         onClick={form.handleSubmit}
-        loading={form.state.isSubmitting}
+        loading={createActivityMutation.isPending}
       >
         Submit
       </Button>
