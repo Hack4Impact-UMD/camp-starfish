@@ -1,4 +1,5 @@
 import { db } from "@/config/firebase";
+import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 import { listSectionDocs } from "@/data/firestore/sections";
 import { getSessionDoc, updateSessionDoc } from "@/data/firestore/sessions";
 import useNotifications from "@/features/notifications/useNotifications";
@@ -30,9 +31,11 @@ async function updateSession(req: UpdateSessionRequest) {
     ? (await listSectionDocs(sessionId, { orderBy: [{ fieldPath: "startDate", direction: "asc" }] })).docs
     : [];
   await runTransaction(db, async (transaction: Transaction) => {
+    // Read from Firestore instead of the cache, which may be missing changes other ADMINs made
+    const session = await getSessionDoc(sessionId, transaction).catch((err) => {
+      throw isNotFoundError(err) ? new Error("This session was deleted.") : err;
+    });
     if (startDate || endDate) {
-      // Read from Firestore instead of the cache, which may be missing changes other ADMINs made
-      const session = await getSessionDoc(sessionId, transaction);
       const newRange: [Moment, Moment] = [startDate ?? session.startDate, endDate ?? session.endDate];
       if (newRange[0].isAfter(newRange[1], "day")) throw new Error("The session would end before it starts. Reload the page to see its current dates");
       // Days that are already outside don't block the change, since the calendar can't show them to be fixed

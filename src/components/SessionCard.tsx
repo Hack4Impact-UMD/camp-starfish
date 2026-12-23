@@ -3,7 +3,10 @@
 import { ActionIcon, Card, Group, Stack, Title, Text } from "@mantine/core";
 import { Moment } from "moment";
 import Link from "next/link";
-import { useDeleteSession } from "@/hooks/sessions/useDeleteSession";
+import {
+  useDeleteSession,
+  useIsDeletingSession,
+} from "@/hooks/sessions/useDeleteSession";
 import { MdDelete, MdEdit } from "react-icons/md";
 import useSession from "@/hooks/sessions/useSession";
 import LoadingAnimation from "@/components/LoadingAnimation";
@@ -22,6 +25,7 @@ export default function SessionCard(props: SessionCardProps) {
   const sessionQuery = useSession(sessionId);
 
   const deleteSession = useDeleteSession();
+  const isDeleting = useIsDeletingSession(sessionId);
 
   const formatDate = (date: Moment) => date.format("dddd, MMMM D, YYYY");
 
@@ -38,12 +42,12 @@ export default function SessionCard(props: SessionCardProps) {
       content = (
         <>
           {/* Raised above the link that covers the card, so these clicks don't open the session */}
-          {(editMode || deleteSession.isPending) && (
+          {(editMode || isDeleting) && (
             <Group className="relative z-10 self-start gap-xs">
               <ActionIcon
                 variant="transparent"
                 onClick={() => openEditSessionModal(session)}
-                disabled={deleteSession.isPending}
+                disabled={isDeleting}
                 className="hover:scale-110 transition-transform"
                 aria-label={`Edit session ${session.name}`}
               >
@@ -59,7 +63,7 @@ export default function SessionCard(props: SessionCardProps) {
                     onConfirm: () => deleteSession.mutate({ sessionId }),
                   })
                 }
-                loading={deleteSession.isPending}
+                loading={isDeleting}
                 className="hover:scale-110 transition-transform"
                 aria-label={`Delete session ${session.name}`}
               >
@@ -70,7 +74,7 @@ export default function SessionCard(props: SessionCardProps) {
 
           <Stack className="gap-sm p-sm items-center">
             <Title order={4}>
-              {deleteSession.isPending ? (
+              {isDeleting ? (
                 session.name
               ) : (
                 // The link's ::after covers the whole card, so clicking anywhere on it opens the session
