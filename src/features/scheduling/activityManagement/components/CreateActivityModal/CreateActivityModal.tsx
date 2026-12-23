@@ -92,19 +92,20 @@ function CreateActivityModal(props: CreateActivityModalProps) {
       if (!validationResult.success) {
         return;
       }
-      createActivityMutation.mutate(
-        {
-          sessionId,
-          sectionId,
-          blockId,
-          ...validationResult.data,
-        },
-        {
-          onSuccess: () => modals.close(createActivityModalId(props)),
-          onError: (error) =>
-            notifications.error(error.message, "Failed to create activity"),
-        },
-      );
+      createActivityMutation
+        .mutateAsync(
+          {
+            sessionId,
+            sectionId,
+            blockId,
+            ...validationResult.data,
+          },
+          { onSuccess: () => modals.close(createActivityModalId(props)) },
+        )
+        // Not in onError, which is skipped if the modal was closed in the meantime
+        .catch((error: Error) =>
+          notifications.error(error.message, "Failed to create activity"),
+        );
     },
   });
 

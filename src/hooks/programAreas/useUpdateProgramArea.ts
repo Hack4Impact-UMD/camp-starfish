@@ -27,8 +27,9 @@ async function updateProgramArea(req: UpdateProgramAreaRequest) {
       throw new Error("This program area has been deleted.");
     }
     await updateProgramAreaDoc(id, {
-      name: name !== original.name ? name : undefined,
-      description: description !== (original.description ?? "") ? description || deleteField() : undefined,
+      // Saved values are trimmed like the form's, or stray spaces would count as an edit
+      name: name !== original.name.trim() ? name : undefined,
+      description: description !== (original.description ?? "").trim() ? description || deleteField() : undefined,
       ageGroups: getRequiredProgramArea(id)?.ageGroups ?? (isSameAgeGroups(original.ageGroups, ageGroups) ? undefined : ageGroups),
       // Pickers only list areas where this is false, so fill it in for documents that lack it
       isDeleted: false,

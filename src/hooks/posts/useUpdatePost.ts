@@ -15,8 +15,9 @@ async function updatePost(req: UpdatePostRequest) {
   const { original } = req;
   const { name, description, requiresAdminSupervision } = PostFormSchema.parse(req);
   await updatePostDoc(original.id, {
-    name: name !== original.name ? name : undefined,
-    description: description !== (original.description ?? "") ? description || deleteField() : undefined,
+    // Saved values are trimmed like the form's, or stray spaces would count as an edit
+    name: name !== original.name.trim() ? name : undefined,
+    description: description !== (original.description ?? "").trim() ? description || deleteField() : undefined,
     requiresAdminSupervision: requiresAdminSupervision !== original.requiresAdminSupervision ? requiresAdminSupervision : undefined,
   });
 }
