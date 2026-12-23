@@ -141,7 +141,7 @@ const PreferencesRow = memo(function PreferencesRow(
         <Table.Tr>
           <Table.Td colSpan={group.options.length + 2}>
             <Text className="text-warning text-sm" role="status">
-              {`Someone else changed these ranks. Saved now: ${group.options.map(({ key, label }) => `${label} ${formatRank(getOwn(savedRanks, key)) || "blank"}`).join(", ")}. Saving replaces them with the ranks above.`}
+              {`Someone else changed these ranks. Saved now: ${group.options.map(({ key, label }) => `${label} ${formatRank(getOwn(savedRanks, key)) || "blank"}`).join(", ")}. Your edits above can replace them when you save.`}
             </Text>
           </Table.Td>
         </Table.Tr>

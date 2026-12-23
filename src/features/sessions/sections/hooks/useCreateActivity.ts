@@ -21,7 +21,7 @@ import { camperIds } from "@/types/sessions/sessionUtils";
 const ActivityNameSchema = z.string().trim()
   .min(1, "Name is required")
   .max(20, "Name must be 20 characters or less")
-  .refine(name => !/^__.*__$/.test(name), "Name can't start and end with two underscores");
+  .refine(name => !/^__.*__$/s.test(name), "Name can't start and end with two underscores");
 
 export const CreateJamboreeActivityRequestSchema = z.strictObject({
   sessionId: z.uuid(),
@@ -75,6 +75,9 @@ async function prepareActivityPreferences(req: CreateActivityRequest, type: Sche
 async function createActivity(req: CreateActivityRequest) {
   await runTransaction(db, async (transaction: Transaction) => {
     const sectionSchedule = await getSectionScheduleDoc(req.sessionId, req.sectionId, transaction);
+    if (!(req.blockId in sectionSchedule.blocks)) {
+      throw new Error("This block was deleted. Reload the page to see the latest blocks.");
+    }
     if (isBundleSectionSchedule(sectionSchedule)) {
       const inputValidationResult = CreateBundleActivityRequestSchema.safeParse(req);
       if (!inputValidationResult.success) {

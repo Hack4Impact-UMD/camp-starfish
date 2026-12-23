@@ -325,7 +325,8 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
               color="warning"
               title="Someone else changed ranks you edited"
             >
-              Check the marked rows. Saving replaces their ranks with yours.
+              Check the marked rows before saving, since your edits can replace
+              their ranks.
               <ul className="list-disc pl-5">
                 {conflictingGroups.map((group) => (
                   <li key={group.id}>

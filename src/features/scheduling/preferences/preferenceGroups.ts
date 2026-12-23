@@ -211,13 +211,17 @@ export function addEdits(draft: PreferencesDraft, edits: PreferenceEdits, saved:
   };
   // Forget owners whose edits all match what's saved, or they'd show up as unsaved changes once someone else changes them.
   // Otherwise every edit is kept, so blank cells in an import still count as intended when saving.
-  for (const [blockId, owners] of Object.entries(edits)) {
+  // Earlier edits are checked too, since someone else may have saved the same ranks in the meantime.
+  for (const [blockId, owners] of Object.entries(updated.edits)) {
+    // Copied, so this doesn't change the current draft
+    updated.edits[blockId] = { ...owners };
+    updated.original[blockId] = { ...updated.original[blockId] };
+    updated.base[blockId] = { ...updated.base[blockId] };
     for (const ownerId of Object.keys(owners).map(Number)) {
       const savedRanks = saved[blockId]?.[ownerId];
       const isSaved = Object.entries(updated.edits[blockId][ownerId])
         .every(([key, text]) => text.trim() === formatRank(getOwn(savedRanks, key)));
       if (!isSaved) continue;
-      // The owner maps of every edited block were copied above, so this doesn't change the current draft
       delete updated.edits[blockId][ownerId];
       delete updated.original[blockId][ownerId];
       delete updated.base[blockId][ownerId];
