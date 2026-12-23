@@ -85,6 +85,7 @@ camp-starfish/
 | Route | Purpose | Who |
 |---|---|---|
 | `/` | Login, or `CounselorHomePage` | everyone / ADMIN, STAFF |
+| `/program-areas` | `ProgramAreasPage`: create, edit, delete and restore program areas; create, edit and delete freeplay posts | ADMIN |
 | `/people` | People directory + CSV import (`UploadPeopleCsvModal`) | ADMIN |
 | `/sessions` | Session list (`SessionsPage`, infinite scroll) | ADMIN, STAFF (their sessions) |
 | `/sessions/[sessionId]` | Session calendar of sections + directory block | ADMIN, STAFF |
@@ -97,6 +98,7 @@ camp-starfish/
 - `src/hooks/` — TanStack Query wrappers per resource (`use<Verb><Resource>`); list hooks are infinite queries flattened with `flattenFirestoreInfiniteData`.
 - `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves), `publishing/`, `blockManagement/`, `activityManagement/`, `exporting/` (PDF).
 - `src/features/personManagement/` — CSV parsing and the processing callables.
+- `src/features/programAreas/`, `src/features/posts/` — sections, modals and form schemas for `/program-areas`; `requiredProgramAreas.ts` lists the areas bundle generation needs, which can't be deleted.
 - `src/components/` — shared UI (ActivityGrid, SectionPage, NightScheduleTable, modals, ...).
 - `src/types/` — domain types (`people/`, `sessions/`, `scheduling/`).
 - `src/styles/` — Mantine theme and component extensions; `theme.css` is generated (`npm run generate:theme`).
