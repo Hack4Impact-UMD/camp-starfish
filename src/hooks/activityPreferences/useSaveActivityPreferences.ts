@@ -36,7 +36,7 @@ export class PreferencesChangedError extends Error {
 }
 
 /** Undefined for someone who was removed from the session in the meantime. */
-async function getAgeGroup(sessionId: string, camperId: number, tx: Transaction): Promise<AgeGroup | undefined> {
+async function getCamperAgeGroup(sessionId: string, camperId: number, tx: Transaction): Promise<AgeGroup | undefined> {
   try {
     const attendee = await getAttendeeDoc(camperId, sessionId, tx);
     return attendee.role === "CAMPER" ? attendee.ageGroup : undefined;
@@ -98,10 +98,15 @@ async function saveActivityPreferences(req: SaveActivityPreferencesRequest): Pro
         return message ? [{ ownerId, ageGroup: group.ageGroup, message }] : [];
       })
     );
-    // A bundle's groups are split by age group, and ranks for the other age group's activities don't matter
-    const camperIds = [...new Set(rankErrors.filter(({ ageGroup }) => ageGroup).map(({ ownerId }) => ownerId))];
-    const ageGroups = new Map(await Promise.all(camperIds.map(async id => [id, await getAgeGroup(sessionId, id, tx)] as const)));
-    const rankError = rankErrors.find(({ ownerId, ageGroup }) => !ageGroup || ageGroups.get(ownerId) === ageGroup);
+    // Campers who were removed from the session don't block saving. A bundle's groups are split by age group, and ranks
+    // for the other age group's activities don't matter.
+    const camperIds = schedule.type === "BUNK-JAMBO" ? [] : [...new Set(rankErrors.map(({ ownerId }) => ownerId))];
+    const ageGroups = new Map(await Promise.all(camperIds.map(async id => [id, await getCamperAgeGroup(sessionId, id, tx)] as const)));
+    const rankError = rankErrors.find(({ ownerId, ageGroup }) => {
+      if (schedule.type === "BUNK-JAMBO") return true;
+      const camperAgeGroup = ageGroups.get(ownerId);
+      return camperAgeGroup !== undefined && (!ageGroup || camperAgeGroup === ageGroup);
+    });
     if (rankError) {
       throw new Error(`Someone else changed the activities: ${rankError.message}. Fix the marked rows, then save again`);
     }
