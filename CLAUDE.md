@@ -90,12 +90,13 @@ camp-starfish/
 | `/sessions/[sessionId]` | Session calendar of sections + directory block | ADMIN, STAFF |
 | `/sessions/[sessionId]/directory` | Attendee directory table | ADMIN, STAFF |
 | `/sessions/[sessionId]/[sectionId]` | `SectionPage`: activity grid, generate/save/publish, validation, PDF export | ADMIN edits, STAFF view published copy |
+| `/sessions/[sessionId]/[sectionId]/preferences` | `PreferencesPage`: enter/edit activity preference ranks per camper (per bunk for bunk jamboree), CSV template + import, printable blank form (PDF); not for COMMON sections | ADMIN |
 
 ### Key folders
 - `src/auth/` — `AuthProvider`, `useAuth`, `RequireAuth`, `authN.ts` (Google/Microsoft popup sign-in), `googleAuthZ.ts`.
 - `src/data/firestore/` — all Firestore access, one module per collection, built on `firestoreClientOperations.ts`. `types/documents.ts` (Firestore shapes), `types/collections.ts` (collection names), `types/queries.ts`.
 - `src/hooks/` — TanStack Query wrappers per resource (`use<Verb><Resource>`); list hooks are infinite queries flattened with `flattenFirestoreInfiniteData`.
-- `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves), `publishing/`, `blockManagement/`, `activityManagement/`, `exporting/` (PDF).
+- `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves), `publishing/`, `blockManagement/`, `activityManagement/`, `preferences/` (rank entry, CSV template and import), `exporting/` (PDF).
 - `src/features/personManagement/` — CSV parsing and the processing callables.
 - `src/components/` — shared UI (ActivityGrid, SectionPage, NightScheduleTable, modals, ...).
 - `src/types/` — domain types (`people/`, `sessions/`, `scheduling/`).
