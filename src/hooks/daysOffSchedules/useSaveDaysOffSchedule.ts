@@ -1,6 +1,8 @@
 import { db } from "@/config/firebase";
 import { createDaysOffScheduleDoc, getDaysOffScheduleDoc } from "@/data/firestore/daysOffSchedules";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
+import { getSessionDoc } from "@/data/firestore/sessions";
+import { getSessionDays } from "@/features/scheduling/generation/generateDaysOffSchedule";
 import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import { DaysOffSchedule } from "@/types/sessions/sessionTypes";
 import { formatCalendarDay } from "@/utils/timeUtils";
@@ -32,11 +34,16 @@ export function hasSameDaysOff(a: DaysOffSchedule, b: DaysOffSchedule): boolean 
   return assignments(a) === assignments(b);
 }
 
+/**
+ * Only replaces the days off that could be edited: those of the schedule's counselors, on its days. The session's dates
+ * or attendees may have changed since they were loaded, so days off that weren't shown but belong to the session are kept.
+ */
 async function saveDaysOffSchedule(req: SaveDaysOffScheduleRequest): Promise<DaysOffSchedule> {
   const { daysOffSchedule, baseSchedule } = req;
   const { sessionId } = daysOffSchedule;
 
   return runTransaction(db, async (transaction) => {
+    const session = await getSessionDoc(sessionId, transaction);
     let current: DaysOffSchedule = { sessionId, daysOffInSession: [], daysOffByCounselorId: {} };
     try {
       current = await getDaysOffScheduleDoc(sessionId, transaction);
@@ -45,15 +52,26 @@ async function saveDaysOffSchedule(req: SaveDaysOffScheduleRequest): Promise<Day
     }
     if (!hasSameDaysOff(current, baseSchedule)) throw new DaysOffScheduleChangedError(current);
 
-    // Keep the entries of counselors added to the session since editing started
-    const daysOffByCounselorId = { ...daysOffSchedule.daysOffByCounselorId };
-    Object.keys(current.daysOffByCounselorId).map(Number).forEach(counselorId => daysOffByCounselorId[counselorId] ??= []);
+    const sessionDays = getSessionDays(session);
+    const sessionDates = new Set(sessionDays.map(formatCalendarDay));
+    const editableDates = new Set(daysOffSchedule.daysOffInSession.map(formatCalendarDay));
+    const sessionCounselorIds = new Set([...session.attendeeIds.admins, ...session.attendeeIds.staff]);
+    const counselorIds = [...Object.keys(current.daysOffByCounselorId), ...Object.keys(daysOffSchedule.daysOffByCounselorId)].map(Number);
+    const daysOffByCounselorId: DaysOffSchedule["daysOffByCounselorId"] = {};
+    for (const counselorId of counselorIds) {
+      const edited = daysOffSchedule.daysOffByCounselorId[counselorId];
+      const notShown = (current.daysOffByCounselorId[counselorId] ?? [])
+        .filter(day => edited ? !editableDates.has(formatCalendarDay(day)) : sessionCounselorIds.has(counselorId));
+      daysOffByCounselorId[counselorId] = [...(edited ?? []), ...notShown]
+        .filter(day => sessionDates.has(formatCalendarDay(day)))
+        .sort((a, b) => a.diff(b));
+    }
 
     await createDaysOffScheduleDoc(sessionId, {
-      daysOffInSession: daysOffSchedule.daysOffInSession.map(formatCalendarDay),
+      daysOffInSession: sessionDays.map(formatCalendarDay),
       daysOffByCounselorId: Object.fromEntries(Object.entries(daysOffByCounselorId).map(([counselorId, days]) => [counselorId, days.map(formatCalendarDay)])),
     }, transaction);
-    return { ...daysOffSchedule, daysOffByCounselorId };
+    return { sessionId, daysOffInSession: sessionDays, daysOffByCounselorId };
   });
 }
 
@@ -66,6 +84,9 @@ export default function useSaveDaysOffSchedule() {
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, savedSchedule);
       void client.invalidateQueries({ queryKey });
+      // Saving can keep days off that weren't shown, because the session or its attendees had changed
+      void client.invalidateQueries({ queryKey: sessionQueryOptions(savedSchedule.sessionId).queryKey, exact: true });
+      void client.invalidateQueries({ queryKey: ["sessions", savedSchedule.sessionId, "attendees"] });
     },
     onError: async (error, { daysOffSchedule }, _onMutateResult, { client }) => {
       if (!(error instanceof DaysOffScheduleChangedError)) return;

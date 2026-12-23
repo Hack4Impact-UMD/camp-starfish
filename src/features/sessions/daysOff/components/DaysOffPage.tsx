@@ -142,43 +142,34 @@ function DaysOffEditor(props: DaysOffEditorProps) {
   const sessionDays = useMemo(() => getSessionDays(session), [session]);
   const weeks = useMemo(() => getSessionWeeks(sessionDays), [sessionDays]);
 
-  // The saved days off that still apply: the session's dates or attendees may have changed since they were saved
-  const currentSchedule = useMemo<DaysOffSchedule>(
-    () => ({
+  const draftSchedule = draft?.schedule;
+  // What still applies: the session's dates or attendees may have changed since the days off were saved or edited
+  const [currentSchedule, schedule] = useMemo(() => {
+    const getCurrentSchedule = ({
+      daysOffByCounselorId,
+    }: DaysOffSchedule): DaysOffSchedule => ({
       sessionId: session.id,
       daysOffInSession: sessionDays,
       daysOffByCounselorId: keepSessionDays(
         Object.fromEntries(
           counselors.map(({ attendeeId }) => [
             attendeeId,
-            savedSchedule.daysOffByCounselorId[attendeeId] ?? [],
+            daysOffByCounselorId[attendeeId] ?? [],
           ]),
         ),
         sessionDays,
       ),
-    }),
-    [session.id, sessionDays, counselors, savedSchedule],
-  );
+    });
+    return [
+      getCurrentSchedule(savedSchedule),
+      getCurrentSchedule(draftSchedule ?? savedSchedule),
+    ];
+  }, [session.id, sessionDays, counselors, savedSchedule, draftSchedule]);
   const hasOutdatedDaysOff = !hasSameDaysOff(savedSchedule, currentSchedule);
   const hasSavedDaysOff = Object.values(
     savedSchedule.daysOffByCounselorId,
   ).some((days) => days.length > 0);
 
-  const draftSchedule = draft?.schedule;
-  const schedule = useMemo<DaysOffSchedule>(
-    () =>
-      draftSchedule
-        ? {
-            ...draftSchedule,
-            daysOffInSession: sessionDays,
-            daysOffByCounselorId: keepSessionDays(
-              draftSchedule.daysOffByCounselorId,
-              sessionDays,
-            ),
-          }
-        : currentSchedule,
-    [draftSchedule, currentSchedule, sessionDays],
-  );
   const sections = sectionsQuery.data;
   const warnings = useMemo(
     () =>
@@ -202,7 +193,8 @@ function DaysOffEditor(props: DaysOffEditorProps) {
     if (isBusy) return;
     setDraft((current) => {
       const { schedule, base, isGenerated } = current ?? {
-        schedule: currentSchedule,
+        // Including days off that aren't shown, in case they do apply once the latest session is loaded
+        schedule: savedSchedule,
         base: savedSchedule,
         isGenerated: false,
       };
@@ -342,7 +334,7 @@ function DaysOffEditor(props: DaysOffEditorProps) {
             color="neutral"
             onClick={() =>
               setDraft({
-                schedule: currentSchedule,
+                schedule: savedSchedule,
                 base: savedSchedule,
                 isGenerated: false,
               })
