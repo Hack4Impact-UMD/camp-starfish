@@ -38,7 +38,7 @@ export default function SessionCard(props: SessionCardProps) {
       content = (
         <>
           {/* Raised above the link that covers the card, so these clicks don't open the session */}
-          {editMode && (
+          {(editMode || deleteSession.isPending) && (
             <Group className="relative z-10 self-start gap-xs">
               <ActionIcon
                 variant="transparent"
@@ -70,13 +70,17 @@ export default function SessionCard(props: SessionCardProps) {
 
           <Stack className="gap-sm p-sm items-center">
             <Title order={4}>
-              {/* The link's ::after covers the whole card, so clicking anywhere on it opens the session */}
-              <Link
-                href={`/sessions/${sessionId}`}
-                className="text-inherit no-underline outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-blue-5"
-              >
-                {session.name}
-              </Link>
+              {deleteSession.isPending ? (
+                session.name
+              ) : (
+                // The link's ::after covers the whole card, so clicking anywhere on it opens the session
+                <Link
+                  href={`/sessions/${sessionId}`}
+                  className="text-inherit no-underline outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-blue-5"
+                >
+                  {session.name}
+                </Link>
+              )}
             </Title>
             <Stack className="gap-0 items-center">
               <Text size="sm">

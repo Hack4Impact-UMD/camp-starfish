@@ -77,7 +77,11 @@ export default function SessionForm(props: SessionFormProps) {
           )}
           {children}
           <Group className="justify-center gap-md">
-            <Button color="neutral" onClick={() => modals.closeAll()}>
+            <Button
+              color="neutral"
+              onClick={() => modals.closeAll()}
+              disabled={loading}
+            >
               CANCEL
             </Button>
             <Button
