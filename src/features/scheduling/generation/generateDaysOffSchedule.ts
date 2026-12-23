@@ -283,6 +283,31 @@ export function getDaysOffWarnings(schedule: DaysOffSchedule, context: DaysOffSc
   return warnings;
 }
 
+/** How many people can be scheduled in a section. Counselors include admins. */
+export interface SectionAvailability {
+  section: DaysOffSection;
+  numCounselorsAvailable: number;
+  numCounselors: number;
+  numAdminsAvailable: number;
+  numAdmins: number;
+}
+
+/** Counts who has no day off during each section, in order of start date. */
+export function getSectionAvailability(schedule: DaysOffSchedule, context: Pick<DaysOffScheduleContext, "counselors" | "sections">): SectionAvailability[] {
+  const { counselors, sections } = context;
+  const admins = counselors.filter(isAdminAttendee);
+  return [...sections].sort((a, b) => a.startDate.diff(b.startDate)).map(section => {
+    const isAvailable = (counselor: CounselorAttendee) => !hasDayOffInSection(schedule.daysOffByCounselorId[counselor.attendeeId] ?? [], section);
+    return {
+      section,
+      numCounselorsAvailable: counselors.filter(isAvailable).length,
+      numCounselors: counselors.length,
+      numAdminsAvailable: admins.filter(isAvailable).length,
+      numAdmins: admins.length
+    };
+  });
+}
+
 /** Groups counselors connected by yes-yes lists, only following pairs who list each other. Everyone else is in a group of one. */
 function getMutualYesYesGroups(counselors: CounselorAttendee[]): number[][] {
   const counselorsById = toRecord(counselors, counselor => counselor.attendeeId);

@@ -179,11 +179,11 @@ Block times are stored as time-only values on 1970-01-01; a block repeats on eac
 **One day off makes a counselor miss the whole section** (decided 2026-12-21, for now). A counselor with any day off between a section's start and end dates isn't scheduled in that section at all. This is a current choice, not a fixed requirement, so expect it to change.
 
 - **Why it works this way**: a block repeats on every day of its section, so a schedule can't leave someone out for only one day.
-- **Consequence**: everyone gets one day off per full Sunday-Saturday week, so a section covering a full week has nobody available. The Days Off page warns about this but doesn't prevent it.
+- **Consequence**: everyone gets one day off per full Sunday-Saturday week, so longer sections lose much of their staff. With 40 staff and 8 admins, about 27 of 48 counselors are left for a 3-day section, 13 for 5 days and 1-2 for 7 days (none if those are a full Sunday-Saturday week). The Days Off page shows how many counselors and admins each section keeps and warns when nobody is left, but doesn't prevent it.
 - **To change it**, update all of these together:
   - Generation: `generateBundleSchedule.ts`, `generateBunkJamboreeSchedule.ts`, `generateNonBunkJamboreeSchedule.ts`
   - Validation: `validateSectionSchedule.ts` (`SCHEDULED_ON_DAY_OFF`) and `dayOffsDuringSection` in `validationUtils.ts`
-  - Days off: `hasDayOffInSection` in `generateDaysOffSchedule.ts`, and the text in `daysOffWarningMessages.ts`
+  - Days off: `hasDayOffInSection` (used by `getDaysOffWarnings` and `getSectionAvailability`) in `generateDaysOffSchedule.ts`, and the text in `daysOffWarningMessages.ts` and `SectionAvailabilityTable.tsx`
   - Making someone miss only their day off also needs per-day assignments or substitutes in the schedule's data model.
 - Night schedules aren't affected: they check the exact date.
 

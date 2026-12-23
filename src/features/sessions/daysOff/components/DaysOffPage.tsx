@@ -5,6 +5,7 @@ import openConfirmationModal from "@/components/modals/ConfirmationModal";
 import useNotifications from "@/features/notifications/useNotifications";
 import useGenerateDaysOffSchedule, {
   getDaysOffWarnings,
+  getSectionAvailability,
   getSessionDays,
   getSessionWeeks,
 } from "@/features/scheduling/generation/generateDaysOffSchedule";
@@ -30,6 +31,7 @@ import { Moment } from "moment";
 import { useMemo, useState } from "react";
 import { getDaysOffWarningMessage } from "../daysOffWarningMessages";
 import DaysOffTable from "./DaysOffTable";
+import SectionAvailabilityTable from "./SectionAvailabilityTable";
 
 interface DaysOffPageProps {
   sessionId: string;
@@ -179,6 +181,14 @@ function DaysOffEditor(props: DaysOffEditorProps) {
         sections: sections ?? [],
       }),
     [schedule, session, sortedCounselors, sections],
+  );
+  const sectionAvailability = useMemo(
+    () =>
+      getSectionAvailability(schedule, {
+        counselors: sortedCounselors,
+        sections: sections ?? [],
+      }),
+    [schedule, sortedCounselors, sections],
   );
   const getName = (counselorId: number) => {
     const counselor = counselorsById[counselorId];
@@ -344,6 +354,17 @@ function DaysOffEditor(props: DaysOffEditorProps) {
           </Button>
         </Alert>
       )}
+      {sectionsQuery.isError ? (
+        <Alert color="yellow" title="Sections could not be checked">
+          The number of counselors and admins available for each section
+          can&apos;t be shown, and conflicts with sections or program areas may
+          be missing from the warnings.
+        </Alert>
+      ) : (
+        sectionAvailability.length > 0 && (
+          <SectionAvailabilityTable sectionAvailability={sectionAvailability} />
+        )
+      )}
       <DaysOffTable
         schedule={schedule}
         counselors={sortedCounselors}
@@ -351,12 +372,6 @@ function DaysOffEditor(props: DaysOffEditorProps) {
         disabled={isBusy}
         onToggle={handleToggle}
       />
-      {sectionsQuery.isError && (
-        <Alert color="yellow" title="Sections could not be checked">
-          Days off that conflict with sections or program areas aren&apos;t
-          listed below.
-        </Alert>
-      )}
       {(draft || hasSavedDaysOff) && warnings.length > 0 && (
         <Alert color="yellow" title="Check these days off">
           <ul className="list-disc pl-5">
