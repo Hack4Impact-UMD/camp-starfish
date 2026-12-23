@@ -9,7 +9,7 @@ import { formatCalendarDay } from "@/utils/timeUtils";
 import { objectEntries } from "@/utils/types/typeUtils";
 import { useMutation } from "@tanstack/react-query";
 import { runTransaction } from "firebase/firestore";
-import { getUseDaysOffScheduleOptions } from "./useDaysOffSchedule";
+import { getUseDaysOffScheduleOptions } from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 
 interface SaveDaysOffScheduleRequest {
   daysOffSchedule: DaysOffSchedule;

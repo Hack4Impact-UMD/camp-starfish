@@ -29,9 +29,9 @@ import { toRecord } from "@/utils/data/toRecord";
 import { Alert, Button, Text } from "@mantine/core";
 import { Moment } from "moment";
 import { useMemo, useState } from "react";
-import { getDaysOffWarningMessage } from "../daysOffWarningMessages";
-import DaysOffTable from "./DaysOffTable";
-import SectionAvailabilityTable from "./SectionAvailabilityTable";
+import { getDaysOffWarningMessage } from "@/features/sessions/daysOff/daysOffWarningMessages";
+import DaysOffTable from "@/features/sessions/daysOff/components/DaysOffTable";
+import SectionAvailabilityTable from "@/features/sessions/daysOff/components/SectionAvailabilityTable";
 
 interface DaysOffPageProps {
   sessionId: string;
