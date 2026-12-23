@@ -1,7 +1,9 @@
 import { ActionIcon, Tooltip } from "@mantine/core";
 import { MdDelete, MdEdit } from "react-icons/md";
 import openConfirmationModal from "@/components/modals/ConfirmationModal";
-import useRemoveAttendee from "@/hooks/attendees/useRemoveAttendee";
+import useRemoveAttendee, {
+  useIsRemovingAttendee,
+} from "@/hooks/attendees/useRemoveAttendee";
 import { getFullName } from "@/types/people/personUtils";
 import { Attendee } from "@/types/sessions/sessionTypes";
 import openEditAttendeeModal from "../EditAttendeeModal";
@@ -22,6 +24,10 @@ interface AttendeeRowActionsProps {
 export default function AttendeeRowActions(props: AttendeeRowActionsProps) {
   const { attendee, attendees } = props;
   const removeAttendeeMutation = useRemoveAttendee();
+  const isRemoving = useIsRemovingAttendee(
+    attendee.sessionId,
+    attendee.attendeeId,
+  );
   const name = getFullName(attendee.snapshot.name);
 
   const handleRemove = () =>
@@ -44,7 +50,7 @@ export default function AttendeeRowActions(props: AttendeeRowActionsProps) {
             size="md"
             color="aqua"
             aria-label={`Edit ${name}`}
-            disabled={removeAttendeeMutation.isPending}
+            disabled={isRemoving}
             onClick={() => openEditAttendeeModal({ attendee, attendees })}
           >
             <MdEdit size={18} />
@@ -56,7 +62,7 @@ export default function AttendeeRowActions(props: AttendeeRowActionsProps) {
           size="md"
           color="error"
           aria-label={`Remove ${name}`}
-          loading={removeAttendeeMutation.isPending}
+          loading={isRemoving}
           onClick={handleRemove}
         >
           <MdDelete size={18} />
