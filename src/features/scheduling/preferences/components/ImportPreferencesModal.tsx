@@ -35,14 +35,17 @@ function ImportPreferencesModal(props: ImportPreferencesModalProps) {
         {`Fill in the CSV template for this section, then upload it here. In each block where a ${ownerType === "BUNK" ? "bunk" : "camper"} has any ranks in the file, they replace all of their current ranks for that block. Blocks left blank aren't changed.`}
       </Text>
       <Dropzone
-        onDrop={(files) => {
-          setIsFileRejected(false);
-          parseMutation.mutate(files[0]);
-        }}
-        onReject={() => {
-          setIsFileRejected(true);
-          // Forget the previous file, so it can't be imported by mistake
-          parseMutation.reset();
+        // Required, but it also runs for the valid files of a partly rejected drop, so onDropAny is used instead
+        onDrop={() => {}}
+        onDropAny={(files, rejections) => {
+          const isRejected = rejections.length > 0;
+          setIsFileRejected(isRejected);
+          if (isRejected) {
+            // Forget the previous file, so it can't be imported by mistake
+            parseMutation.reset();
+          } else {
+            parseMutation.mutate(files[0]);
+          }
         }}
         maxFiles={1}
         // Windows often reports CSV files exported from Excel as application/vnd.ms-excel
