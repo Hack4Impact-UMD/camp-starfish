@@ -130,15 +130,17 @@ export function getRankError(options: PreferenceOption[], ranks: Record<string, 
 }
 
 /**
- * Compares edits to the saved ranks. Edits that match what's saved, or are for blocks, activities or
+ * Compares the draft's edits to the saved ranks. Edits that match what's saved, or are for blocks, activities or
  * people that are no longer in the section, are ignored.
  */
-export function reviewEdits(groups: PreferenceGroup[], preferences: ActivityPreferences, edits: PreferenceEdits) {
+export function reviewEdits(groups: PreferenceGroup[], preferences: ActivityPreferences, draft: PreferencesDraft) {
   const changes: PreferenceChanges = {};
   const invalidOwnersByGroupId: Record<string, PreferenceOwner[]> = {};
+  /** Owners whose saved ranks were changed by someone else since they were first edited here */
+  const conflictingOwnersByGroupId: Record<string, PreferenceOwner[]> = {};
   for (const group of groups) {
     for (const owner of group.owners) {
-      const ownerEdits = edits[group.blockId]?.[owner.id];
+      const ownerEdits = draft.edits[group.blockId]?.[owner.id];
       if (!ownerEdits) continue;
       const saved = getSavedRanks(preferences, group, owner.id);
       const changedKeys = group.options.map(({ key }) => key)
@@ -150,13 +152,17 @@ export function reviewEdits(groups: PreferenceGroup[], preferences: ActivityPref
       if (getRankError(group.options, { ...saved, ...ownerEdits })) {
         (invalidOwnersByGroupId[group.id] ??= []).push(owner);
       }
+      const original = draft.original[group.blockId]?.[owner.id];
+      if (original && !hasSameRanks(original, preferences.blocks[group.blockId]?.[owner.id])) {
+        (conflictingOwnersByGroupId[group.id] ??= []).push(owner);
+      }
       (changes[group.blockId] ??= {})[owner.id] = Object.fromEntries(changedKeys.map(key => {
         const text = ownerEdits[key].trim();
         return [key, text === "" ? null : Number(text)];
       }));
     }
   }
-  return { changes, invalidOwnersByGroupId, hasChanges: Object.keys(changes).length > 0 };
+  return { changes, invalidOwnersByGroupId, conflictingOwnersByGroupId, hasChanges: Object.keys(changes).length > 0 };
 }
 
 /** Later edits win; fields only in the earlier ones are kept. */

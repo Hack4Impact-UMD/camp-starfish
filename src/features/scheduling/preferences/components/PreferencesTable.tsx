@@ -5,10 +5,9 @@ import {
   formatRank,
   getOwn,
   getRankError,
-  hasSameRanks,
+  PreferenceEdits,
   PreferenceGroup,
   PreferenceOwner,
-  PreferencesDraft,
 } from "@/features/scheduling/preferences/preferenceGroups";
 
 type RankChangeHandler = (
@@ -22,12 +21,21 @@ interface PreferencesTableProps {
   group: PreferenceGroup;
   ownerType: "CAMPER" | "BUNK";
   preferences: ActivityPreferences;
-  draft: PreferencesDraft;
+  edits: PreferenceEdits;
+  /** Owners whose saved ranks were changed by someone else since they were edited here */
+  conflictingOwners: PreferenceOwner[] | undefined;
   onRankChange: RankChangeHandler;
 }
 
 export default function PreferencesTable(props: PreferencesTableProps) {
-  const { group, ownerType, preferences, draft, onRankChange } = props;
+  const {
+    group,
+    ownerType,
+    preferences,
+    edits,
+    conflictingOwners,
+    onRankChange,
+  } = props;
 
   if (group.owners.length === 0) {
     return (
@@ -59,8 +67,8 @@ export default function PreferencesTable(props: PreferencesTableProps) {
               owner={owner}
               ownerType={ownerType}
               savedRanks={preferences.blocks[group.blockId]?.[owner.id]}
-              ownerEdits={draft.edits[group.blockId]?.[owner.id]}
-              originalRanks={draft.original[group.blockId]?.[owner.id]}
+              ownerEdits={edits[group.blockId]?.[owner.id]}
+              isChangedByOthers={conflictingOwners?.includes(owner) ?? false}
               onRankChange={onRankChange}
             />
           ))}
@@ -76,8 +84,7 @@ interface PreferencesRowProps {
   ownerType: "CAMPER" | "BUNK";
   savedRanks: Record<string, number> | undefined;
   ownerEdits: Record<string, string> | undefined;
-  /** What was saved when this row was first edited */
-  originalRanks: Record<string, number> | undefined;
+  isChangedByOthers: boolean;
   onRankChange: RankChangeHandler;
 }
 
@@ -91,7 +98,7 @@ const PreferencesRow = memo(function PreferencesRow(
     ownerType,
     savedRanks,
     ownerEdits,
-    originalRanks,
+    isChangedByOthers,
     onRankChange,
   } = props;
 
@@ -103,13 +110,6 @@ const PreferencesRow = memo(function PreferencesRow(
   );
   // Checked even without edits, so that duplicate ranks already saved are visible
   const error = getRankError(group.options, ranks);
-  // The fields show the unsaved edits, so what someone else saved has to be shown separately
-  const isChangedByOthers =
-    originalRanks !== undefined &&
-    !hasSameRanks(originalRanks, savedRanks) &&
-    group.options.some(
-      ({ key }) => ranks[key].trim() !== formatRank(getOwn(savedRanks, key)),
-    );
 
   return (
     <>
@@ -136,6 +136,7 @@ const PreferencesRow = memo(function PreferencesRow(
           </Table.Td>
         ))}
       </Table.Tr>
+      {/* The fields show the unsaved edits, so what someone else saved has to be shown separately */}
       {isChangedByOthers && (
         <Table.Tr>
           <Table.Td colSpan={group.options.length + 2}>

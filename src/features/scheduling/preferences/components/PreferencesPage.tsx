@@ -145,12 +145,20 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
     () => getPreferenceGroups(schedule, attendees, bunks),
     [schedule, attendees, bunks],
   );
-  const { changes, invalidOwnersByGroupId, hasChanges } = useMemo(
-    () => reviewEdits(groups, preferences, draft.edits),
-    [groups, preferences, draft.edits],
+  const {
+    changes,
+    invalidOwnersByGroupId,
+    conflictingOwnersByGroupId,
+    hasChanges,
+  } = useMemo(
+    () => reviewEdits(groups, preferences, draft),
+    [groups, preferences, draft],
   );
   const invalidGroups = groups.filter(
     (group) => invalidOwnersByGroupId[group.id],
+  );
+  const conflictingGroups = groups.filter(
+    (group) => conflictingOwnersByGroupId[group.id],
   );
   useUnsavedChangesWarning(hasChanges);
 
@@ -312,6 +320,22 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
             </Alert>
           )}
 
+          {conflictingGroups.length > 0 && (
+            <Alert
+              color="warning"
+              title="Someone else changed ranks you edited"
+            >
+              Check the marked rows. Saving replaces their ranks with yours.
+              <ul className="list-disc pl-5">
+                {conflictingGroups.map((group) => (
+                  <li key={group.id}>
+                    {`${getGroupLabel(group)}: ${conflictingOwnersByGroupId[group.id].map((owner) => owner.name).join("; ")}`}
+                  </li>
+                ))}
+              </ul>
+            </Alert>
+          )}
+
           {/* Only the selected tab's table is mounted, since a session can have hundreds of campers */}
           <Tabs
             value={selectedGroup.id}
@@ -332,7 +356,8 @@ function PreferencesPageContent(props: PreferencesPageContentProps) {
                     group={group}
                     ownerType={ownerType}
                     preferences={preferences}
-                    draft={draft}
+                    edits={draft.edits}
+                    conflictingOwners={conflictingOwnersByGroupId[group.id]}
                     onRankChange={handleRankChange}
                   />
                 </fieldset>
