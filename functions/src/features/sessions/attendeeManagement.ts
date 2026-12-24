@@ -1,31 +1,54 @@
-import { HttpsError, onCall } from "firebase-functions/https";
+import { CallableRequest, HttpsError, onCall } from "firebase-functions/https";
 import { adminDb } from "../../config/firebaseAdminConfig";
 import { batchGetPersonDocs } from "../../data/firestore/people";
 import { toRecord } from "@/utils/data/toRecord";
-import { createAttendeeDoc } from "../../data/firestore/attendees";
-import { ActivityPreferencesDoc, AdminAttendeeDoc, CamperAttendeeDoc, DaysOffScheduleDoc, SectionScheduleDoc, StaffAttendeeDoc } from "@/data/firestore/types/documents";
-import { DocumentSnapshot, FieldValue, Timestamp, Transaction, UpdateData } from "firebase-admin/firestore";
-import { CreateAdminAttendeeRequest, CreateAttendeeRequest, CreateAttendeesRequestSchema, CreateCamperAttendeeRequest, CreateStaffAttendeeRequest } from "@/hooks/attendees/types"
-import { mapActivityPreferencesFromFirestore, updateActivityPreferencesDoc } from "../../data/firestore/activityPreferences";
-import { SectionsSubcollection } from "@/data/firestore/types/collections";
-import { fromFirestore } from "../../data/firestore/sectionSchedules";
+import { batchGetAttendeeDocs, createAttendeeDoc, deleteAttendeeDoc, getAttendeeDocIfExists, updateAttendeeDoc } from "../../data/firestore/attendees";
+import { ActivityPreferencesDoc, AdminAttendeeDoc, CamperAttendeeDoc, DaysOffScheduleDoc, StaffAttendeeDoc } from "@/data/firestore/types/documents";
+import { FieldValue, Timestamp, Transaction, UpdateData } from "firebase-admin/firestore";
+import { CreateAdminAttendeeRequest, CreateAttendeeRequest, CreateAttendeesRequestSchema, CreateCamperAttendeeRequest, CreateStaffAttendeeRequest, RemoveAttendeeRequestSchema, UpdateAttendeeRequest, UpdateAttendeeRequestSchema, UpdateCamperAttendeeRequest, UpdateStaffAttendeeRequest } from "@/hooks/attendees/types"
+import { batchGetActivityPreferencesDocsIfExist, updateActivityPreferencesDoc } from "../../data/firestore/activityPreferences";
+import { batchGetSectionScheduleDocsIfExist } from "../../data/firestore/sectionSchedules";
 import { ActivityPreferences, BundleSectionSchedule, BunkJamboreeSectionSchedule, SectionSchedule } from "@/types/scheduling/schedulingTypes";
-import { getSessionDoc, updateSessionDoc } from "../../data/firestore/sessions";
+import { getSessionDoc, getSessionDocIfExists, updateSessionDoc } from "../../data/firestore/sessions";
 import { uniqueArray } from "@/utils/data/unique";
 import { Person } from "@/types/people/personTypes";
-import { updateDaysOffScheduleDoc } from "../../data/firestore/daysOffSchedules";
+import { getDaysOffScheduleDocIfExists, updateDaysOffScheduleDoc } from "../../data/firestore/daysOffSchedules";
 import { objectKeys, objectValues } from "@/utils/types/typeUtils";
-import { Session } from "@/types/sessions/sessionTypes";
+import { Attendee, Session } from "@/types/sessions/sessionTypes";
 import { hasAttendee } from "@/types/sessions/sessionUtils";
-import { batchGetBunkDocsIfExist, setBunkDoc } from "../../data/firestore/bunks";
+import { batchGetBunkDocsIfExist, getBunkDocsByNum, setBunkDoc } from "../../data/firestore/bunks";
+import { listSectionDocs } from "../../data/firestore/sections";
 import { BunkDoc } from "@/data/firestore/types/documents";
 
-export const createAttendees = onCall(async (req) => {
+function requireAdmin(req: CallableRequest<unknown>) {
   if (!req.auth || !req.auth.token.role) {
     throw new HttpsError("unauthenticated", "You are not signed in.");
-  } else if (req.auth?.token.role !== "ADMIN") {
+  } else if (req.auth.token.role !== "ADMIN") {
     throw new HttpsError("permission-denied", "You do not have permission to perform this action.");
   }
+}
+
+interface SectionData {
+  activityPreferences: ActivityPreferences;
+  sectionSchedule: SectionSchedule;
+}
+
+/** Reads the preferences and working schedule of every section that has both (COMMON sections have neither). */
+async function getSectionData(sessionId: string, transaction: Transaction): Promise<SectionData[]> {
+  const sectionIds = (await listSectionDocs(sessionId, {}, transaction)).docs.map(section => section.id);
+  const [activityPreferences, sectionSchedules] = await Promise.all([
+    batchGetActivityPreferencesDocsIfExist(sessionId, sectionIds, transaction),
+    batchGetSectionScheduleDocsIfExist(sessionId, sectionIds, transaction),
+  ]);
+  return sectionIds.flatMap((_sectionId, i) => {
+    const activityPrefs = activityPreferences[i];
+    const sectionSchedule = sectionSchedules[i];
+    return activityPrefs && sectionSchedule ? [{ activityPreferences: activityPrefs, sectionSchedule }] : [];
+  });
+}
+
+export const createAttendees = onCall(async (req) => {
+  requireAdmin(req);
 
   const requestValidationResult = CreateAttendeesRequestSchema.safeParse(req.data);
   if (!requestValidationResult.success) {
@@ -34,24 +57,11 @@ export const createAttendees = onCall(async (req) => {
 
   const { sessionId, attendees } = requestValidationResult.data;
   await adminDb.runTransaction(async (transaction) => {
-    const sessionPromise = getSessionDoc(sessionId, transaction);
-    const peoplePromise = batchGetPersonDocs(attendees.map(attendee => attendee.attendeeId), transaction);
-    const activityPreferencesPromise = await transaction.get(adminDb.collectionGroup(SectionsSubcollection.ACTIVITY_PREFERENCES).where('__name__', '>=', `/sessions/${sessionId}`).where('__name__', '<', `/sessions/${sessionId}\uf8ff`));
-    const sectionSchedulesPromise = await transaction.get(adminDb.collectionGroup(SectionsSubcollection.SCHEDULE).where('__name__', '>=', `/sessions/${sessionId}`).where('__name__', '<', `/sessions/${sessionId}\uf8ff`));
-    
-    const data = await Promise.all([sessionPromise, peoplePromise, activityPreferencesPromise, sectionSchedulesPromise]);
-    const session = data[0];
-    const people = data[1];
-    const activityPreferences = (data[2].docs as DocumentSnapshot<ActivityPreferencesDoc>[]).map(mapActivityPreferencesFromFirestore);
-    const sectionSchedules = (data[3].docs as DocumentSnapshot<SectionScheduleDoc>[]).map(fromFirestore);
-
-    const sectionData: { activityPreferences: ActivityPreferences, sectionSchedule: SectionSchedule }[] = [];
-    for (const activityPrefs of activityPreferences) {
-      const sectionSchedule = sectionSchedules.find(sectionSchedule => sectionSchedule.sectionId === activityPrefs.sectionId);
-      // Preferences without a schedule (e.g. left over from an old section) have nothing to add attendees to
-      if (!sectionSchedule) continue;
-      sectionData.push({ activityPreferences: activityPrefs, sectionSchedule });
-    }
+    const [session, people, sectionData] = await Promise.all([
+      getSessionDoc(sessionId, transaction),
+      batchGetPersonDocs(attendees.map(attendee => attendee.attendeeId), transaction),
+      getSectionData(sessionId, transaction),
+    ]);
 
     const peopleById = toRecord(people, person => person.id);
     const seenAttendeeIds = new Set<number>();
@@ -62,10 +72,13 @@ export const createAttendees = onCall(async (req) => {
     const bunkAttendees = acceptedAttendees.filter(att => att.role === "CAMPER" || att.role === "STAFF");
     const bunkNums = uniqueArray(bunkAttendees.map(att => att.bunk));
     const existingBunks = await batchGetBunkDocsIfExist(sessionId, bunkNums, transaction);
+    const newLeadIdsByBunk = getNewLeadIdsByBunk(bunkAttendees);
+    const replacedLeads = await getReplacedLeads(sessionId, bunkNums.filter(bunkNum => bunkNum in newLeadIdsByBunk).flatMap(bunkNum => existingBunks[bunkNums.indexOf(bunkNum)]?.counselorIds ?? []), transaction);
 
     await Promise.all([
-      ...addAttendeesToBunks(bunkAttendees, bunkNums, existingBunks, sessionId, transaction),
-      ...createAttendeeDocs(acceptedAttendees, peopleById, sessionId, transaction),
+      ...demoteLeads(replacedLeads, sessionId, transaction),
+      ...addAttendeesToBunks(bunkAttendees, bunkNums, existingBunks, newLeadIdsByBunk, sessionId, transaction),
+      ...createAttendeeDocs(acceptedAttendees, peopleById, newLeadIdsByBunk, sessionId, transaction),
       ...addAttendeesToActivityPreferences(sectionData, acceptedAttendees.filter(att => att.role === "CAMPER" || att.role === "STAFF"), sessionId, transaction),
       updateSessionDocWithAttendeeIds(acceptedAttendees, sessionId, transaction),
       addCounselorsToDaysOffSchedule(acceptedAttendees.filter(att => att.role === "ADMIN" || att.role === "STAFF"), sessionId, transaction)
@@ -73,7 +86,26 @@ export const createAttendees = onCall(async (req) => {
   });
 });
 
-function createAttendeeDocs(attendeeRequests: CreateAttendeeRequest[], peopleById: Record<number, Person>, sessionId: string, transaction: Transaction) {
+/** A bunk has one lead counselor. If several are requested for the same bunk, the first one is used. */
+function getNewLeadIdsByBunk(attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[]): Record<number, number> {
+  const leadIdsByBunk: Record<number, number> = {};
+  attendeeRequests.forEach(att => {
+    if (att.role === "STAFF" && att.isLeadBunkCounselor && !(att.bunk in leadIdsByBunk)) leadIdsByBunk[att.bunk] = att.attendeeId;
+  });
+  return leadIdsByBunk;
+}
+
+/** Finds which of the given counselors are marked as lead, so they can be demoted when their bunk gets a new one. */
+async function getReplacedLeads(sessionId: string, counselorIds: number[], transaction: Transaction): Promise<Attendee[]> {
+  const counselors = await batchGetAttendeeDocs(sessionId, counselorIds, transaction);
+  return counselors.filter(counselor => counselor.role === "STAFF" && counselor.isLeadBunkCounselor);
+}
+
+function demoteLeads(leads: Attendee[], sessionId: string, transaction: Transaction) {
+  return leads.map(lead => updateAttendeeDoc(lead.attendeeId, sessionId, { isLeadBunkCounselor: false }, transaction));
+}
+
+function createAttendeeDocs(attendeeRequests: CreateAttendeeRequest[], peopleById: Record<number, Person>, newLeadIdsByBunk: Record<number, number>, sessionId: string, transaction: Transaction) {
   return attendeeRequests.map(attendeeRequest => {
     const person = peopleById[attendeeRequest.attendeeId];
     if (person.role === "CAMPER" && attendeeRequest.role === "CAMPER") {
@@ -94,7 +126,7 @@ function createAttendeeDocs(attendeeRequests: CreateAttendeeRequest[], peopleByI
     } else if (person.role === "STAFF" && attendeeRequest.role === "STAFF") {
       return createAttendeeDoc(person.id, sessionId, {
         bunk: attendeeRequest.bunk,
-        isLeadBunkCounselor: attendeeRequest.isLeadBunkCounselor,
+        isLeadBunkCounselor: newLeadIdsByBunk[attendeeRequest.bunk] === person.id,
         role: "STAFF",
         snapshot: {
           // @ts-expect-error - Timestamp class in Firestore client & admin SDKs are slightly different, doesn't affect functionality
@@ -122,15 +154,14 @@ function createAttendeeDocs(attendeeRequests: CreateAttendeeRequest[], peopleByI
   });
 }
 
-function addAttendeesToBunks(attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[], bunkNums: number[], existingBunks: (BunkDoc | undefined)[], sessionId: string, transaction: Transaction) {
+function addAttendeesToBunks(attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[], bunkNums: number[], existingBunks: (BunkDoc | undefined)[], newLeadIdsByBunk: Record<number, number>, sessionId: string, transaction: Transaction) {
   return bunkNums.map((bunkNum, i) => {
     const existingBunk = existingBunks[i];
     const bunkAttendees = attendeeRequests.filter(att => att.bunk === bunkNum);
     const newCounselors = bunkAttendees.filter(att => att.role === "STAFF");
-    const newLeadCounselor = newCounselors.find(att => att.isLeadBunkCounselor);
     return setBunkDoc(sessionId, bunkNum, {
       // 0 means the bunk has no lead counselor yet
-      leadCounselorId: newLeadCounselor?.attendeeId ?? existingBunk?.leadCounselorId ?? 0,
+      leadCounselorId: newLeadIdsByBunk[bunkNum] ?? existingBunk?.leadCounselorId ?? 0,
       counselorIds: uniqueArray([...(existingBunk?.counselorIds ?? []), ...newCounselors.map(att => att.attendeeId)]),
       camperIds: uniqueArray([...(existingBunk?.camperIds ?? []), ...bunkAttendees.filter(att => att.role === "CAMPER").map(att => att.attendeeId)]),
     }, transaction);
@@ -165,7 +196,7 @@ function addAttendeesToBundleActivityPreferences(sectionSchedule: BundleSectionS
   return updates;
 }
 
-function addAttendeesToBunkJamboreeActivityPreferences(sectionSchedule: BunkJamboreeSectionSchedule, activityPreferences: ActivityPreferences, attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[]): UpdateData<ActivityPreferencesDoc> {
+function addAttendeesToBunkJamboreeActivityPreferences(sectionSchedule: BunkJamboreeSectionSchedule, activityPreferences: ActivityPreferences, attendeeRequests: { bunk: number }[]): UpdateData<ActivityPreferencesDoc> {
   const updates: UpdateData<ActivityPreferencesDoc> = {};
   const bunkIds = uniqueArray(attendeeRequests.map(att => att.bunk));
   for (const blockId of objectKeys(sectionSchedule.blocks)) {
@@ -194,7 +225,7 @@ function addAttendeesToNonBunkJamboreeActivityPreferences(sectionSchedule: Secti
   return updates;
 }
 
-function addAttendeesToActivityPreferences(sectionData: { activityPreferences: ActivityPreferences, sectionSchedule: SectionSchedule }[], attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[], sessionId: string, transaction: Transaction) {
+function addAttendeesToActivityPreferences(sectionData: SectionData[], attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[], sessionId: string, transaction: Transaction) {
   return sectionData.map(section => {
     const { activityPreferences, sectionSchedule } = section;
     let updates: UpdateData<ActivityPreferencesDoc> = {};
@@ -243,4 +274,168 @@ function addCounselorsToDaysOffSchedule(attendeeRequests: (CreateStaffAttendeeRe
   const updates: UpdateData<DaysOffScheduleDoc> = attendeeRequests.reduce((acc, attendeeRequest) => ({ ...acc, [`daysOffByCounselorId.${attendeeRequest.attendeeId}`]: [] }), {} as UpdateData<DaysOffScheduleDoc>);
   if (Object.keys(updates).length === 0) return;
   return updateDaysOffScheduleDoc(sessionId, updates, transaction);
+}
+
+/**
+ * Removes an attendee from a session. Safe to retry: anything already removed is skipped, so a repeated call succeeds without
+ * writing, and it cleans up whatever still references the attendee even if their attendee doc is gone.
+ *
+ * Schedules (working, published, night and freeplay) are left as they are: changing a published schedule would alter what STAFF
+ * see without an ADMIN reviewing it, and schedule validation already reports unknown people in the working schedule.
+ */
+export const removeAttendee = onCall(async (req) => {
+  requireAdmin(req);
+
+  const requestValidationResult = RemoveAttendeeRequestSchema.safeParse(req.data);
+  if (!requestValidationResult.success) {
+    throw new HttpsError("invalid-argument", "Invalid Request");
+  }
+
+  const { sessionId, attendeeId } = requestValidationResult.data;
+  await adminDb.runTransaction(async (transaction) => {
+    const [session, attendee, bunksByNum, sectionData, daysOffSchedule] = await Promise.all([
+      getSessionDocIfExists(sessionId, transaction),
+      getAttendeeDocIfExists(attendeeId, sessionId, transaction),
+      getBunkDocsByNum(sessionId, transaction),
+      getSectionData(sessionId, transaction),
+      getDaysOffScheduleDocIfExists(sessionId, transaction),
+    ]);
+    if (!session) throw new HttpsError("not-found", "This session no longer exists.");
+
+    await Promise.all([
+      attendee && deleteAttendeeDoc(attendeeId, sessionId, transaction),
+      // Bunks stay even when empty, since schedules and preferences refer to them by number
+      ...[...bunksByNum].filter(([_bunkNum, bunk]) => isInBunk(bunk, attendeeId)).map(([bunkNum, bunk]) => setBunkDoc(sessionId, bunkNum, withoutAttendee(bunk, attendeeId), transaction)),
+      ...removeAttendeeFromActivityPreferences(sectionData, attendeeId, sessionId, transaction),
+      hasAttendee(session, attendeeId) && updateSessionDoc(sessionId, {
+        [`attendeeIds.admins`]: FieldValue.arrayRemove(attendeeId),
+        [`attendeeIds.staff`]: FieldValue.arrayRemove(attendeeId),
+        [`attendeeIds.campers.NAV`]: FieldValue.arrayRemove(attendeeId),
+        [`attendeeIds.campers.OCP`]: FieldValue.arrayRemove(attendeeId),
+      }, transaction),
+      daysOffSchedule && attendeeId in daysOffSchedule.daysOffByCounselorId && updateDaysOffScheduleDoc(sessionId, {
+        [`daysOffByCounselorId.${attendeeId}`]: FieldValue.delete(),
+      }, transaction),
+    ]);
+  });
+});
+
+function isInBunk(bunk: BunkDoc, attendeeId: number): boolean {
+  return bunk.leadCounselorId === attendeeId || bunk.counselorIds.includes(attendeeId) || bunk.camperIds.includes(attendeeId);
+}
+
+function withoutAttendee(bunk: BunkDoc, attendeeId: number): BunkDoc {
+  return {
+    ...bunk,
+    leadCounselorId: bunk.leadCounselorId === attendeeId ? 0 : bunk.leadCounselorId,
+    counselorIds: bunk.counselorIds.filter(id => id !== attendeeId),
+    camperIds: bunk.camperIds.filter(id => id !== attendeeId),
+  };
+}
+
+function removeAttendeeFromActivityPreferences(sectionData: SectionData[], attendeeId: number, sessionId: string, transaction: Transaction) {
+  return sectionData.map(({ activityPreferences, sectionSchedule }) => {
+    // Bunk jamboree preferences are keyed by bunk number, which could equal the attendee's ID
+    if (sectionSchedule.type === "BUNK-JAMBO") return;
+    const updates: UpdateData<ActivityPreferencesDoc> = {};
+    for (const blockId of objectKeys(activityPreferences.blocks)) {
+      if (!(attendeeId in activityPreferences.blocks[blockId])) continue;
+      // @ts-ignore - TypeScript can't type dynamic field paths
+      updates[`blocks.${blockId}.${attendeeId}`] = FieldValue.delete();
+    }
+    if (Object.keys(updates).length === 0) return;
+    return updateActivityPreferencesDoc(sessionId, activityPreferences.sectionId, updates, transaction);
+  });
+}
+
+/** Changes a camper's bunk, age group and level, or a staff member's bunk and whether they lead it. Schedules are left as they are. */
+export const updateAttendee = onCall(async (req) => {
+  requireAdmin(req);
+
+  const requestValidationResult = UpdateAttendeeRequestSchema.safeParse(req.data);
+  if (!requestValidationResult.success) {
+    throw new HttpsError("invalid-argument", "Invalid Request");
+  }
+
+  const update = requestValidationResult.data;
+  const { sessionId, attendeeId } = update;
+  await adminDb.runTransaction(async (transaction) => {
+    const [session, attendee, bunksByNum, sectionData] = await Promise.all([
+      getSessionDocIfExists(sessionId, transaction),
+      getAttendeeDocIfExists(attendeeId, sessionId, transaction),
+      getBunkDocsByNum(sessionId, transaction),
+      getSectionData(sessionId, transaction),
+    ]);
+    if (!session) throw new HttpsError("not-found", "This session no longer exists.");
+    if (!attendee) throw new HttpsError("not-found", "This person is no longer in the session.");
+    if (attendee.role !== update.role) throw new HttpsError("failed-precondition", "This person's role in the session is different. Refresh and try again.");
+
+    const isNewLead = update.role === "STAFF" && update.isLeadBunkCounselor;
+    const otherCounselorIds = (bunksByNum.get(update.bunk)?.counselorIds ?? []).filter(id => id !== attendeeId);
+    const replacedLeads = isNewLead ? await getReplacedLeads(sessionId, otherCounselorIds, transaction) : [];
+
+    await Promise.all([
+      ...demoteLeads(replacedLeads, sessionId, transaction),
+      ...moveAttendeeToBunk(update, bunksByNum, transaction),
+      ...updateActivityPreferencesForAttendee(sectionData, update, attendee, transaction),
+      ...(update.role === "CAMPER" ? updateCamper(update, transaction) : [updateAttendeeDoc(attendeeId, sessionId, { bunk: update.bunk, isLeadBunkCounselor: update.isLeadBunkCounselor }, transaction)]),
+    ]);
+  });
+});
+
+function updateCamper(update: UpdateCamperAttendeeRequest, transaction: Transaction) {
+  const { sessionId, attendeeId, bunk, ageGroup, level } = update;
+  return [
+    updateAttendeeDoc(attendeeId, sessionId, { bunk, ageGroup, level }, transaction),
+    updateSessionDoc(sessionId, {
+      [`attendeeIds.campers.NAV`]: ageGroup === "NAV" ? FieldValue.arrayUnion(attendeeId) : FieldValue.arrayRemove(attendeeId),
+      [`attendeeIds.campers.OCP`]: ageGroup === "OCP" ? FieldValue.arrayUnion(attendeeId) : FieldValue.arrayRemove(attendeeId),
+    }, transaction),
+  ];
+}
+
+/** Rewrites the bunk being joined and any other bunk that lists the attendee, so they always end up in exactly one. */
+function moveAttendeeToBunk(update: UpdateCamperAttendeeRequest | UpdateStaffAttendeeRequest, bunksByNum: Map<number, BunkDoc>, transaction: Transaction) {
+  const { sessionId, attendeeId } = update;
+  const oldBunks = [...bunksByNum].filter(([bunkNum, bunk]) => bunkNum !== update.bunk && isInBunk(bunk, attendeeId));
+  const newBunk = withoutAttendee(bunksByNum.get(update.bunk) ?? { leadCounselorId: 0, counselorIds: [], camperIds: [] }, attendeeId);
+  if (update.role === "CAMPER") {
+    newBunk.camperIds.push(attendeeId);
+  } else {
+    newBunk.counselorIds.push(attendeeId);
+    if (update.isLeadBunkCounselor) newBunk.leadCounselorId = attendeeId;
+  }
+  return [
+    ...oldBunks.map(([bunkNum, bunk]) => setBunkDoc(sessionId, bunkNum, withoutAttendee(bunk, attendeeId), transaction)),
+    setBunkDoc(sessionId, update.bunk, newBunk, transaction),
+  ];
+}
+
+function updateActivityPreferencesForAttendee(sectionData: SectionData[], update: UpdateAttendeeRequest, attendee: Attendee, transaction: Transaction) {
+  return sectionData.map(({ activityPreferences, sectionSchedule }) => {
+    let updates: UpdateData<ActivityPreferencesDoc> = {};
+    if (sectionSchedule.type === "BUNK-JAMBO") {
+      // Bunk preferences belong to the bunk, not its members: only a bunk without any yet needs defaults
+      updates = addAttendeesToBunkJamboreeActivityPreferences(sectionSchedule, activityPreferences, [update]);
+    } else if (sectionSchedule.type === "BUNDLE" && update.role === "CAMPER" && attendee.role === "CAMPER" && update.ageGroup !== attendee.ageGroup) {
+      updates = replaceBundleActivityPreferencesForAgeGroup(sectionSchedule, activityPreferences, update);
+    }
+    if (Object.keys(updates).length === 0) return;
+    return updateActivityPreferencesDoc(update.sessionId, activityPreferences.sectionId, updates, transaction);
+  });
+}
+
+/** Bundle activities are per age group, so a camper changing groups gets the new group's activities, keeping ranks for any they already had. */
+function replaceBundleActivityPreferencesForAgeGroup(sectionSchedule: BundleSectionSchedule, activityPreferences: ActivityPreferences, camper: UpdateCamperAttendeeRequest): UpdateData<ActivityPreferencesDoc> {
+  const updates: UpdateData<ActivityPreferencesDoc> = {};
+  for (const blockId of objectKeys(sectionSchedule.blocks)) {
+    const currentPreferences = activityPreferences.blocks[blockId]?.[camper.attendeeId];
+    const activityKeys = objectValues(sectionSchedule.blocks[blockId].activities).filter(act => act.ageGroup === camper.ageGroup).map(activity => activity.programAreaId);
+    if (activityKeys.length === 0 && !currentPreferences) continue;
+    // @ts-ignore - TypeScript can't type dynamic field paths
+    updates[`blocks.${blockId}.${camper.attendeeId}`] = activityKeys.length === 0
+      ? FieldValue.delete()
+      : Object.fromEntries(activityKeys.map(activityKey => [activityKey, currentPreferences?.[activityKey] ?? Infinity]));
+  }
+  return updates;
 }

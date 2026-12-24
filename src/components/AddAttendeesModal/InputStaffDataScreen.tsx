@@ -55,6 +55,8 @@ export default function InputStaffDataScreen() {
           <NumberInput
             key={cell.id}
             value={cell.getValue()}
+            allowDecimal={false}
+            allowNegative={false}
             onChange={(val) => setBunk(row.original.stafferId, Number(val))}
           />
         ),

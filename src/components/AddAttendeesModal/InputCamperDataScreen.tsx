@@ -67,6 +67,8 @@ export default function InputCamperDataScreen() {
         cell: ({ cell, row }) => (
           <NumberInput
             value={cell.getValue()}
+            allowDecimal={false}
+            allowNegative={false}
             onChange={(val) => setBunk(row.original.camperId, Number(val))}
           />
         ),

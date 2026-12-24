@@ -1,3 +1,4 @@
+import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
 import {
   AdminAttendee,
   StaffAttendee,
@@ -77,7 +78,7 @@ export function generateNonBunkJamboreeSchedule(req: GenerateNonBunkJamboreeSche
       if (eligibleActivities.length === 0) {
         eligibleActivities = Object.values(block.activities);
       }
-      const chosenActivity = eligibleActivities.sort((a, b) => (camperPrefs[a.name] ?? 99) - (camperPrefs[b.name] ?? 99))[0];
+      const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs, a.name, b.name))[0];
       chosenActivity.camperIds.push(camper.attendeeId);
     }
   }

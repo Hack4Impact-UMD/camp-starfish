@@ -12,55 +12,68 @@ import { getUseDaysOffScheduleOptions } from "@/hooks/daysOffSchedules/useDaysOf
 import { Section } from "@/types/sessions/sessionTypes";
 import { getUseSectionListOptions } from "@/hooks/sections/useSectionList";
 import { getUseBunkListOptions } from "@/hooks/bunks/useBunkList";
+import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 
 interface GenerateSectionScheduleRequest {
   sessionId: string;
   sectionId: string;
 }
 
+/** Thrown when trying again won't help. The message explains why and is ready to display. */
+export class ScheduleGenerationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ScheduleGenerationError";
+  }
+}
+
 async function generateSectionSchedule(req: GenerateSectionScheduleRequest, client: QueryClient): Promise<{ schedule: SectionSchedule; baseline: SectionSchedule }> {
   const { sessionId, sectionId } = req;
-  const section = await client.ensureQueryData(sectionQueryOptions(sessionId, sectionId));
+  // Always refetch: preferences, days off, attendees or bunks may have been changed by another admin since they were cached
+  const section = await client.fetchQuery({ ...sectionQueryOptions(sessionId, sectionId), staleTime: 0 });
 
   if (!isSchedulingSection(section)) {
-    throw new Error("Cannot generate a schedule for a non-scheduling section.");
+    throw new ScheduleGenerationError("This is a common section, so it doesn't have a schedule to generate.");
   }
 
   const baseline = await getSectionScheduleDoc(sessionId, sectionId);
   let schedule: SectionSchedule;
   switch (section.type) {
     case "BUNDLE":
-      const firstBundleOfSession = (await client.ensureInfiniteQueryData(getUseSectionListOptions(sessionId, {
-        where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
-        orderBy: [{ fieldPath: "startDate", direction: "asc" }],
-        limit: 1
-      }))).pages[0].docs[0] as Section;
+      const firstBundleOfSession = (await client.fetchInfiniteQuery({
+        ...getUseSectionListOptions(sessionId, {
+          where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
+          orderBy: [{ fieldPath: "startDate", direction: "asc" }],
+          limit: 1
+        }),
+        staleTime: 0
+      })).pages[0].docs[0] as Section;
       const isFirstBundleOfSession = firstBundleOfSession.id === sectionId;
       schedule = generateBundleSchedule({
-        attendees: (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs),
-        camperActivityPreferences: await client.ensureQueryData(getUseActivityPreferencesOptions(req)),
+        attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
+        camperActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
         currentSchedule: baseline as BundleSectionSchedule,
-        daysOffSchedule: await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId)),
+        daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section,
         isFirstBundleOfSession
       });
       break;
     case "BUNK-JAMBO":
       schedule = generateBunkJamboreeSchedule({
-        attendees: (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs),
-        bunkActivityPreferences: await client.ensureQueryData(getUseActivityPreferencesOptions(req)),
-        bunks: (await client.ensureInfiniteQueryData(getUseBunkListOptions(sessionId))).pages.flatMap(page => page.docs),
+        attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
+        bunkActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
+        bunks: (await client.fetchInfiniteQuery({ ...getUseBunkListOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
         currentSchedule: baseline as BunkJamboreeSectionSchedule,
-        daysOffSchedule: await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId)),
+        daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section
       });
       break;
     case "NON-BUNK-JAMBO":
       schedule = generateNonBunkJamboreeSchedule({
-        attendees: (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs),
+        attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
         currentSchedule: baseline as NonBunkJamboreeSectionSchedule,
-        sectionActivityPreferences: await client.ensureQueryData(getUseActivityPreferencesOptions(req)),
-        daysOffSchedule: await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId)),
+        sectionActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
+        daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section
       });
       break;
@@ -70,6 +83,15 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
 
 export default function useGenerateSectionSchedule() {
   return useMutation({
-    mutationFn: async (req: GenerateSectionScheduleRequest, { client }) => generateSectionSchedule(req, client)
+    mutationFn: async (req: GenerateSectionScheduleRequest, { client }) => {
+      try {
+        return await generateSectionSchedule(req, client);
+      } catch (error) {
+        if (isNotFoundError(error)) {
+          throw new ScheduleGenerationError("The schedule can't be generated because some of the section's or session's saved data is missing. Reload the page to check that the section still exists.");
+        }
+        throw error;
+      }
+    }
   })
 }
