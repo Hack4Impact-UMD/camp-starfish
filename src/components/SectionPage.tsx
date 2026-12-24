@@ -14,7 +14,9 @@ import useSection, { sectionQueryOptions } from "@/hooks/sections/useSection";
 import DownloadDaySchedulePDFButton from "@/features/scheduling/exporting/DownloadDaySchedulePDFButton";
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
 import ActivityGrid from "@/components/ActivityGrid/ActivityGrid";
-import useGenerateSectionSchedule from "@/features/scheduling/generation/hooks/useGenerateSectionSchedule.";
+import useGenerateSectionSchedule, {
+  ScheduleGenerationError,
+} from "@/features/scheduling/generation/hooks/useGenerateSectionSchedule.";
 import useSaveSectionSchedule, {
   ScheduleChangedError,
   ScheduleConflictError,
@@ -370,9 +372,11 @@ function SectionPageContent(props: SectionPageContentProps) {
           saveSectionScheduleMutation.reset();
           setDraft({ schedule, base: baseline, generated: true });
         },
-        onError: () =>
+        onError: (error) =>
           notifications.error(
-            "Failed to generate the schedule. Please try again.",
+            error instanceof ScheduleGenerationError
+              ? error.message
+              : "Failed to generate the schedule. Please try again.",
           ),
       },
     );
