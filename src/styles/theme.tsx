@@ -15,6 +15,7 @@ import NotificationThemeExtension from "./components/NotificationThemeExtension"
 import RadioThemeExtension from "./components/RadioThemeExtension";
 import RadioGroupThemeExtension from "./components/RadioGroupThemeExtension";
 import SelectThemeExtension from "./components/SelectThemeExtension";
+import TabsThemeExtension from "./components/TabsThemeExtension";
 import TextInputThemeExtension from "./components/TextInputThemeExtension";
 import TextThemeExtension from "./components/TextThemeExtension";
 import TextareaThemeExtension from "./components/TextareaThemeExtension";
@@ -40,6 +41,7 @@ const theme: MantineThemeOverride = {
     Radio: RadioThemeExtension,
     RadioGroup: RadioGroupThemeExtension,
     Select: SelectThemeExtension,
+    Tabs: TabsThemeExtension,
     TextInput: TextInputThemeExtension,
     Text: TextThemeExtension,
     Textarea: TextareaThemeExtension,

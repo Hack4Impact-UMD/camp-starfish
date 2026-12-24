@@ -1,5 +1,5 @@
 import { flexRender } from "@tanstack/react-table";
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import {
   Attendee,
   AttendeeRole,
@@ -7,8 +7,8 @@ import {
 import {
   Alert,
   Button,
-  Container,
   Flex,
+  Paper,
   Radio,
   Select,
   ScrollArea,
@@ -16,7 +16,6 @@ import {
   TextInput,
   Group,
   Text,
-  Title,
   ActionIcon,
   Tooltip,
 } from "@mantine/core";
@@ -41,7 +40,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import useNotifications from "@/features/notifications/useNotifications";
 import { ATTENDEE_ROLES, getPluralRole } from "@/types/people/personUtils";
 import useSetProgramCounselorArea from "@/features/sessions/attendees/hooks/useSetProgramCounselorArea";
-import PageContainer from "@/components/PageContainer";
+import TablePagination from "@/components/TablePagination";
+import { toNormalCase } from "@/utils/stringUtils";
 import { useAuth } from "@/features/auth/useAuth";
 
 const DEFAULT_ROLE: AttendeeRole = "CAMPER";
@@ -182,7 +182,22 @@ export default function AttendeesTable({
           ?.map((day) => day.format("MM-DD-YYYY"))
           .join(", ") || "N/A",
       header: "DAYS OFF",
-      cell: (info) => render(info.getValue()),
+      // Lines break between dates, not at the hyphens inside them
+      cell: (info) => (
+        <AttendeesTableCell
+          data={info
+            .getValue<string>()
+            .split(", ")
+            .map((day, index, days) => (
+              <Fragment key={day}>
+                <span className="whitespace-nowrap">
+                  {day}
+                  {index < days.length - 1 && ","}
+                </span>{" "}
+              </Fragment>
+            ))}
+        />
+      ),
     };
     const actionsColumns: ColumnDef<Attendee>[] = canEdit
       ? [
@@ -360,16 +375,18 @@ export default function AttendeesTable({
   // A failed refetch keeps showing the attendees already loaded
   if (isError && !attendeeData) {
     return (
-      <PageContainer>
-        <Alert color="error" title="Failed to load attendees">
-          <div className="flex flex-col items-start gap-sm">
-            <Text>Check your connection and try again.</Text>
-            <Button onClick={() => refetch()} loading={isFetching}>
-              Try Again
-            </Button>
-          </div>
-        </Alert>
-      </PageContainer>
+      <Alert
+        color="error"
+        title="Failed to load attendees"
+        className="w-full"
+      >
+        <div className="flex flex-col items-start gap-sm">
+          <Text>Check your connection and try again.</Text>
+          <Button onClick={() => refetch()} loading={isFetching}>
+            Try Again
+          </Button>
+        </div>
+      </Alert>
     );
   }
 
@@ -380,177 +397,137 @@ export default function AttendeesTable({
   const rows = table.getRowModel().rows;
 
   return (
-    <PageContainer>
-      <div className="border border-black bg-[#F7F7F7] w-full py-5">
-        <div className="flex flex-row justify-between px-sm">
-          <Title order={3} classNames={{ root: 'uppercase' }}>Attendees</Title>
-          {canEdit ? (
+    <Paper
+      withBorder
+      radius="lg"
+      shadow="xs"
+      p="lg"
+      className="w-full min-w-0"
+    >
+      <Flex justify="space-between" align="center" gap="md" mb="lg">
+        <Group gap="lg" wrap="wrap">
+          <TextInput
+            placeholder="Search attendees..."
+            value={globalFilter}
+            onChange={(e) => {
+              setGlobalFilter(e.target.value);
+              resetPage();
+            }}
+            leftSection={<MdSearch size={16} />}
+            w={280}
+          />
+          <Radio.Group
+            value={selectedRole}
+            onChange={(value) => {
+              setSelectedRole(value);
+              resetPage();
+            }}
+            name="role-group"
+            aria-label="Filter by role"
+          >
+            <Group gap="md">
+              {ATTENDEE_ROLES.map((role) => (
+                <Radio key={role} value={role} label={toNormalCase(role)} />
+              ))}
+            </Group>
+          </Radio.Group>
+          <Select
+            aria-label="Sort by"
+            value={sortNameOption}
+            onChange={(v) => {
+              setSortNameOption(v);
+              resetPage();
+            }}
+            placeholder="Sort by"
+            data={[
+              { value: "firstNameAZ", label: "First Name (A → Z)" },
+              { value: "firstNameZA", label: "First Name (Z → A)" },
+              { value: "lastNameAZ", label: "Last Name (A → Z)" },
+              { value: "lastNameZA", label: "Last Name (Z → A)" },
+            ]}
+          />
+          {filtersActive && (
+            <Button color="red" variant="light" onClick={handleClearFilters}>
+              Clear
+            </Button>
+          )}
+        </Group>
+        {canEdit && (
+          <Tooltip label="Add Attendees">
             <ActionIcon
               color="aqua"
+              aria-label="Add Attendees"
               onClick={() => openAddAttendeesModal(sessionId)}
             >
-              <Tooltip label="Add Attendees">
-                <MdPersonAdd size={30} />
-              </Tooltip>
+              <MdPersonAdd size={30} />
             </ActionIcon>
-          ) : (
-            <div></div>
-          )}
-        </div>
+          </Tooltip>
+        )}
+      </Flex>
 
-        <Container size="90%">
-          <Flex direction={"column"}>
-            <Flex direction={"row"} gap="md" align="center" mb="md">
-              <TextInput
-                placeholder="Search directory..."
-                value={globalFilter}
-                onChange={(e) => {
-                  setGlobalFilter(e.target.value);
-                  resetPage();
-                }}
-                classNames={{
-                  input:
-                    "w-[342px] bg-white! border! border-neutral-4! text-neutral-7",
-                }}
-                leftSection={<MdSearch size={16} className="text-neutral-5" />}
-              />
+      {detailsFailedToLoad && (
+        <Alert color="warning" mb="md">
+          Some attendee details couldn&apos;t be loaded, so parts of this table
+          may be missing. Refresh the page to try again.
+        </Alert>
+      )}
 
-              <Flex gap="sm" direction="row">
-                <Radio.Group
-                  value={selectedRole}
-                  onChange={(value) => {
-                    setSelectedRole(value);
-                    resetPage();
-                  }}
-                  name="role-group"
+      <ScrollArea>
+        <Table
+          highlightOnHover
+          withTableBorder
+          withColumnBorders
+          verticalSpacing="sm"
+          className="[&_td]:text-center [&_th]:text-center"
+        >
+          <Table.Thead className="bg-gray-1">
+            {table.getHeaderGroups().map((hg) => (
+              <Table.Tr key={hg.id}>
+                {hg.headers.map((header) => (
+                  <Table.Th key={header.id}>
+                    <Text size="sm" fw={600}>
+                      {flexRender(
+                        header.column.columnDef.header,
+                        header.getContext(),
+                      )}
+                    </Text>
+                  </Table.Th>
+                ))}
+              </Table.Tr>
+            ))}
+          </Table.Thead>
+          <Table.Tbody>
+            {rows.length === 0 && (
+              <Table.Tr>
+                <Table.Td
+                  colSpan={table.getVisibleLeafColumns().length}
+                  className="p-8"
                 >
-                  <Flex direction="row" gap="sm">
-                    {ATTENDEE_ROLES.map((role) => (
-                      <Radio
-                        key={role}
-                        value={role}
-                        label={role.charAt(0) + role.slice(1).toLowerCase()}
-                      />
-                    ))}
-                  </Flex>
-                </Radio.Group>
-              </Flex>
-
-              <Select
-                value={sortNameOption}
-                onChange={(v) => {
-                  setSortNameOption(v);
-                  resetPage();
-                }}
-                placeholder="Sort By:"
-                data={[
-                  { value: "firstNameAZ", label: "First Name (A → Z)" },
-                  { value: "firstNameZA", label: "First Name (Z → A)" },
-                  { value: "lastNameAZ", label: "Last Name (A → Z)" },
-                  { value: "lastNameZA", label: "Last Name (Z → A)" },
-                ]}
-              />
-
-              {filtersActive && (
-                <Button
-                  color="red"
-                  variant="light"
-                  onClick={handleClearFilters}
-                >
-                  Clear Filters
-                </Button>
-              )}
-            </Flex>
-
-            {detailsFailedToLoad && (
-              <Alert color="warning" mb="md">
-                Some attendee details couldn&apos;t be loaded, so parts of this
-                table may be missing. Refresh the page to try again.
-              </Alert>
+                  <Text c="dimmed">
+                    {globalFilter
+                      ? `No ${getPluralRole(selectedRole).toLowerCase()} match your search.`
+                      : `No ${getPluralRole(selectedRole).toLowerCase()} in this session yet.`}
+                  </Text>
+                </Table.Td>
+              </Table.Tr>
             )}
+            {rows.map((row) => (
+              <Table.Tr key={row.id}>
+                {row.getVisibleCells().map((cell) => (
+                  <Table.Td
+                    key={cell.id}
+                    className="whitespace-normal wrap-break-word"
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </Table.Td>
+                ))}
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </ScrollArea>
 
-            <ScrollArea>
-              <Table
-                striped
-                highlightOnHover
-                className="w-full border-collapse"
-              >
-                <thead>
-                  {table.getHeaderGroups().map((hg) => (
-                    <tr key={hg.id}>
-                      {hg.headers.map((header) => (
-                        <th
-                          key={header.id}
-                          className="border border-black text-center bg-neutral-3 px-[11px] py-[10px]"
-                        >
-                          {flexRender(
-                            header.column.columnDef.header,
-                            header.getContext(),
-                          )}
-                        </th>
-                      ))}
-                    </tr>
-                  ))}
-                </thead>
-
-                <tbody>
-                  {rows.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={table.getVisibleLeafColumns().length}
-                        className="text-center border border-black p-md bg-white"
-                      >
-                        {globalFilter
-                          ? `No ${getPluralRole(selectedRole).toLowerCase()} match your search.`
-                          : `No ${getPluralRole(selectedRole).toLowerCase()} in this session yet.`}
-                      </td>
-                    </tr>
-                  )}
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      {row.getVisibleCells().map((cell) => (
-                        <td
-                          key={cell.id}
-                          className="text-center border border-black p-1 whitespace-normal wrap-break-word bg-white"
-                        >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext(),
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </ScrollArea>
-          </Flex>
-
-          <Group
-            mt="md"
-            align="center"
-            className="flex flex-row justify-center align-center"
-          >
-            <Button
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
-            >
-              Previous
-            </Button>
-
-            <Text>
-              Page {pagination.pageIndex + 1} of {pageCount}
-            </Text>
-
-            <Button
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
-            >
-              Next
-            </Button>
-          </Group>
-        </Container>
-      </div>
-    </PageContainer>
+      <TablePagination table={table} />
+    </Paper>
   );
 }
