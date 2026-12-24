@@ -86,16 +86,17 @@ camp-starfish/
 |---|---|---|
 | `/` | Login, or `CounselorHomePage` | everyone / ADMIN, STAFF |
 | `/people` | People directory + CSV import (`UploadPeopleCsvModal`) | ADMIN |
-| `/sessions` | Session list (`SessionsPage`, infinite scroll) | ADMIN, STAFF (their sessions) |
-| `/sessions/[sessionId]` | Session calendar of sections + directory block | ADMIN, STAFF |
+| `/sessions` | Session list (`SessionsPage`, infinite scroll); ADMINs can create sessions, and edit or delete them in edit mode | ADMIN, STAFF (their sessions) |
+| `/sessions/[sessionId]` | Session calendar of sections + directory block; ADMINs can create, edit and delete sections (including COMMON ones) from the calendar | ADMIN, STAFF |
 | `/sessions/[sessionId]/directory` | Attendee directory table | ADMIN, STAFF |
 | `/sessions/[sessionId]/[sectionId]` | `SectionPage`: activity grid, generate/save/publish, validation, PDF export | ADMIN edits, STAFF view published copy |
+| `/sessions/[sessionId]/[sectionId]/preferences` | `PreferencesPage`: enter/edit activity preference ranks per camper (per bunk for bunk jamboree), CSV template + import, printable blank form (PDF); not for COMMON sections | ADMIN |
 
 ### Key folders
 - `src/auth/` — `AuthProvider`, `useAuth`, `RequireAuth`, `authN.ts` (Google/Microsoft popup sign-in), `googleAuthZ.ts`.
 - `src/data/firestore/` — all Firestore access, one module per collection, built on `firestoreClientOperations.ts`. `types/documents.ts` (Firestore shapes), `types/collections.ts` (collection names), `types/queries.ts`.
 - `src/hooks/` — TanStack Query wrappers per resource (`use<Verb><Resource>`); list hooks are infinite queries flattened with `flattenFirestoreInfiniteData`.
-- `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves), `publishing/`, `blockManagement/`, `activityManagement/`, `exporting/` (PDF).
+- `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves), `publishing/`, `blockManagement/`, `activityManagement/`, `preferences/` (rank entry, CSV template and import), `exporting/` (PDF).
 - `src/features/personManagement/` — CSV parsing and the processing callables.
 - `src/components/` — shared UI (ActivityGrid, SectionPage, NightScheduleTable, modals, ...).
 - `src/types/` — domain types (`people/`, `sessions/`, `scheduling/`).
@@ -111,6 +112,8 @@ camp-starfish/
 - **`processCamperCsv` / `processCounselorCsv`** (callable, ADMIN): Zod-validated; create people that don't exist yet.
 - **`onPersonCreated` / `onPersonUpdated` / `onPersonDeleted`**: keep the paged `personDirectory` collection in sync (pages are capped by entry count).
 - **`createAttendees`** (callable, ADMIN): adds people to a session; creates attendee docs, updates bunk docs, session attendee IDs, activity preferences and the days-off schedule in one transaction.
+- **`removeAttendee`** (callable, ADMIN): removes a person from a session; deletes their attendee doc and days off, and takes them out of bunk docs, session attendee IDs and camper activity preferences in one transaction. Schedules aren't rewritten: `SectionPage` warns ADMINs about people no longer in the session and offers REMOVE FROM SCHEDULE (then save and publish again).
+- **`updateAttendee`** (callable, ADMIN): changes a camper's bunk, age group and swim level, or a staff member's bunk and lead status (ADMIN attendees have nothing to update); keeps bunk docs, session attendee IDs and activity preferences in sync in one transaction. Schedules aren't rewritten.
 - **`deleteSession`** (callable, ADMIN): recursively deletes a session and all its subcollections.
 - **`handleOAuth2Code`**, **`appsScriptEndpoint`**: Google OAuth2 + Apps Script bridge.
 

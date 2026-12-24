@@ -7,7 +7,7 @@ import { CollectionReference, DocumentReference, DocumentSnapshot, QueryDocument
 import { objectEntries } from "@/utils/types/typeUtils";
 import moment from "moment";
 
-export function fromFirestore(snapshot: DocumentSnapshot<SectionScheduleDoc, SectionScheduleDoc> | QueryDocumentSnapshot<SectionScheduleDoc, SectionScheduleDoc>): SectionSchedule {
+function fromFirestore(snapshot: DocumentSnapshot<SectionScheduleDoc, SectionScheduleDoc> | QueryDocumentSnapshot<SectionScheduleDoc, SectionScheduleDoc>): SectionSchedule {
   if (!snapshot.exists) { throw Error("Document not found"); }
   const doc = snapshot.data() as SectionScheduleDoc;
   return {
@@ -36,6 +36,13 @@ function getSectionScheduleCollectionRef(sessionId: string, sectionId: string) {
 export async function getSectionScheduleDoc(sessionId: string, sectionId: string, transaction?: Transaction): Promise<SectionSchedule> {
   const snapshot = await getDoc<SectionScheduleDoc>(getSectionScheduleDocRef(sessionId, sectionId), transaction);
   return fromFirestore(snapshot);
+}
+
+/** Reads the working schedules of several sections at once; sections without a schedule are undefined. */
+export async function batchGetSectionScheduleDocsIfExist(sessionId: string, sectionIds: string[], transaction: Transaction): Promise<(SectionSchedule | undefined)[]> {
+  if (sectionIds.length === 0) return [];
+  const snapshots = await transaction.getAll(...sectionIds.map(sectionId => getSectionScheduleDocRef(sessionId, sectionId)));
+  return snapshots.map(snapshot => snapshot.exists ? fromFirestore(snapshot) : undefined);
 }
 
 export async function listSectionScheduleDocs(sessionId: string, sectionId: string, queryOptions: FirestoreQueryOptions<SectionScheduleDoc> = {}, transaction?: Transaction): Promise<PaginatedQueryResponse<SectionSchedule, SectionScheduleDoc>> {

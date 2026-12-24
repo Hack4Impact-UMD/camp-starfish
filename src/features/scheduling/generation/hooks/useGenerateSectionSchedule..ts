@@ -29,7 +29,8 @@ export class ScheduleGenerationError extends Error {
 
 async function generateSectionSchedule(req: GenerateSectionScheduleRequest, client: QueryClient): Promise<{ schedule: SectionSchedule; baseline: SectionSchedule }> {
   const { sessionId, sectionId } = req;
-  const section = await client.ensureQueryData(sectionQueryOptions(sessionId, sectionId));
+  // Always refetch: preferences, days off, attendees or bunks may have been changed by another admin since they were cached
+  const section = await client.fetchQuery({ ...sectionQueryOptions(sessionId, sectionId), staleTime: 0 });
 
   if (!isSchedulingSection(section)) {
     throw new ScheduleGenerationError("This is a common section, so it doesn't have a schedule to generate.");
@@ -39,37 +40,40 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
   let schedule: SectionSchedule;
   switch (section.type) {
     case "BUNDLE":
-      const firstBundleOfSession = (await client.ensureInfiniteQueryData(getUseSectionListOptions(sessionId, {
-        where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
-        orderBy: [{ fieldPath: "startDate", direction: "asc" }],
-        limit: 1
-      }))).pages[0].docs[0] as Section;
+      const firstBundleOfSession = (await client.fetchInfiniteQuery({
+        ...getUseSectionListOptions(sessionId, {
+          where: [{ fieldPath: "type", operation: "==", value: "BUNDLE" }],
+          orderBy: [{ fieldPath: "startDate", direction: "asc" }],
+          limit: 1
+        }),
+        staleTime: 0
+      })).pages[0].docs[0] as Section;
       const isFirstBundleOfSession = firstBundleOfSession.id === sectionId;
       schedule = generateBundleSchedule({
-        attendees: (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs),
-        camperActivityPreferences: await client.ensureQueryData(getUseActivityPreferencesOptions(req)),
+        attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
+        camperActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
         currentSchedule: baseline as BundleSectionSchedule,
-        daysOffSchedule: await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId)),
+        daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section,
         isFirstBundleOfSession
       });
       break;
     case "BUNK-JAMBO":
       schedule = generateBunkJamboreeSchedule({
-        attendees: (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs),
-        bunkActivityPreferences: await client.ensureQueryData(getUseActivityPreferencesOptions(req)),
-        bunks: (await client.ensureInfiniteQueryData(getUseBunkListOptions(sessionId))).pages.flatMap(page => page.docs),
+        attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
+        bunkActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
+        bunks: (await client.fetchInfiniteQuery({ ...getUseBunkListOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
         currentSchedule: baseline as BunkJamboreeSectionSchedule,
-        daysOffSchedule: await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId)),
+        daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section
       });
       break;
     case "NON-BUNK-JAMBO":
       schedule = generateNonBunkJamboreeSchedule({
-        attendees: (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs),
+        attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
         currentSchedule: baseline as NonBunkJamboreeSectionSchedule,
-        sectionActivityPreferences: await client.ensureQueryData(getUseActivityPreferencesOptions(req)),
-        daysOffSchedule: await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId)),
+        sectionActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
+        daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section
       });
       break;

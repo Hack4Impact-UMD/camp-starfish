@@ -9,6 +9,7 @@ import { getUseBunkListOptions } from "@/hooks/bunks/useBunkList";
 import { getUseDaysOffScheduleOptions } from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import { sessionQueryOptions } from "@/hooks/sessions/useSession";
 import { Bunk, DaysOffSchedule, NightSchedule, NightSchedulePosition, Session } from "@/types/sessions/sessionTypes";
+import { isEmptyBunk } from "@/types/sessions/sessionUtils";
 import shuffle from "@/utils/data/shuffle";
 import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { StrictExtract } from "@/utils/types/typeUtils";
@@ -62,6 +63,7 @@ export default function generateNightSchedules(req: GenerateNightSchedulesReques
     };
   }
   for (const bunk of bunks) {
+    if (isEmptyBunk(bunk)) continue;
     const bunkSchedules = generateNightSchedulesForBunk(bunk, daysOffSchedule, session);
     for (const dateStr in bunkSchedules) {
       nightSchedulesByDate[dateStr].bunks[bunk.bunkNum] = bunkSchedules[dateStr];
