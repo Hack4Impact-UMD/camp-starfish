@@ -1,7 +1,8 @@
 import { Text } from "@mantine/core";
+import { ReactNode } from "react";
 
 interface AttendeesTableCellProps {
-  data: string;
+  data: ReactNode;
 }
 
 export const AttendeesTableCell: React.FC<AttendeesTableCellProps> = ({

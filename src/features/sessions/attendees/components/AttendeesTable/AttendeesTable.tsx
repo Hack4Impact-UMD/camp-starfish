@@ -1,5 +1,5 @@
 import { flexRender } from "@tanstack/react-table";
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import {
   Attendee,
   AttendeeRole,
@@ -182,7 +182,22 @@ export default function AttendeesTable({
           ?.map((day) => day.format("MM-DD-YYYY"))
           .join(", ") || "N/A",
       header: "DAYS OFF",
-      cell: (info) => render(info.getValue()),
+      // Lines break between dates, not at the hyphens inside them
+      cell: (info) => (
+        <AttendeesTableCell
+          data={info
+            .getValue<string>()
+            .split(", ")
+            .map((day, index, days) => (
+              <Fragment key={day}>
+                <span className="whitespace-nowrap">
+                  {day}
+                  {index < days.length - 1 && ","}
+                </span>{" "}
+              </Fragment>
+            ))}
+        />
+      ),
     };
     const actionsColumns: ColumnDef<Attendee>[] = canEdit
       ? [

@@ -22,7 +22,8 @@ export default function TablePagination<T>(props: TablePaginationProps<T>) {
       gap="sm"
       wrap="wrap"
     >
-      <Box w={180} visibleFrom="sm" />
+      {/* Same width as the entry count, so the buttons stay centered */}
+      <Box className="flex-1" visibleFrom="sm" />
       <Group gap="md" justify="center">
         <UnstyledButton
           onClick={() => table.previousPage()}
@@ -46,7 +47,12 @@ export default function TablePagination<T>(props: TablePaginationProps<T>) {
           <MdChevronRight size={18} />
         </UnstyledButton>
       </Group>
-      <Text size="sm" c="dimmed" w={180} ta="right">
+      <Text
+        size="sm"
+        c="dimmed"
+        ta="right"
+        className="flex-1 whitespace-nowrap"
+      >
         {totalRows === 0
           ? "No entries"
           : `Showing ${start}–${end} out of ${totalRows} entries`}
