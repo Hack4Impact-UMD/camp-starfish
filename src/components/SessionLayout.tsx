@@ -46,7 +46,7 @@ export default function SessionLayout(props: SessionLayoutProps) {
         <Tabs.List>
           <Tabs.Tab
             value="schedule"
-            leftSection={<MdCalendarMonth />}
+            leftSection={<MdCalendarMonth size={20} />}
             renderRoot={(props) => (
               <Anchor href={sessionTabLink("schedule")} {...props} />
             )}
@@ -55,7 +55,7 @@ export default function SessionLayout(props: SessionLayoutProps) {
           </Tabs.Tab>
           <Tabs.Tab
             value="attendees"
-            leftSection={<MdPeople />}
+            leftSection={<MdPeople size={20} />}
             renderRoot={(props) => (
               <Anchor href={sessionTabLink("attendees")} {...props} />
             )}
@@ -65,7 +65,7 @@ export default function SessionLayout(props: SessionLayoutProps) {
           {role === "ADMIN" && (
             <Tabs.Tab
               value="days-off"
-              leftSection={<MdBeachAccess />}
+              leftSection={<MdBeachAccess size={20} />}
               renderRoot={(props) => (
                 <Anchor href={sessionTabLink("days-off")} {...props} />
               )}

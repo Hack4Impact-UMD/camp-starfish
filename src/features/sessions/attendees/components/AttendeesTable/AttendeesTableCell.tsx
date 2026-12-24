@@ -1,4 +1,4 @@
-import { Box } from "@mantine/core";
+import { Text } from "@mantine/core";
 
 interface AttendeesTableCellProps {
   data: string;
@@ -7,5 +7,5 @@ interface AttendeesTableCellProps {
 export const AttendeesTableCell: React.FC<AttendeesTableCellProps> = ({
   data,
 }) => {
-  return <Box className=" text-center py-3 px-2 bg-white">{data}</Box>;
+  return <Text size="sm">{data}</Text>;
 };
