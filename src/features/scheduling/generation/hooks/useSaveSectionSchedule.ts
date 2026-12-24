@@ -12,12 +12,13 @@ import {
   isSameAssignmentList,
   setScheduleAssignmentList,
 } from "@/features/scheduling/editing/moveAssignment";
+import { getChangedPeriodsOff } from "@/features/scheduling/editing/removePeople";
 
 interface SaveSectionScheduleRequest {
   sectionSchedule: SectionSchedule;
   /**
    * The saved schedule the edits in sectionSchedule were made on top of.
-   * If given, only the assignment lists that changed since then are written, and only if nobody else changed them
+   * If given, only the assignment lists and periods off that changed since then are written, and only if nobody else changed them
    * (or deleted their block/activity) in the meantime. If omitted, the whole schedule is overwritten (e.g. after generating).
    */
   baseSchedule?: SectionSchedule;
@@ -79,15 +80,16 @@ async function overwriteSectionSchedule(sectionSchedule: SectionSchedule, baseli
   return sectionSchedule;
 }
 
-/** Writes only the changed assignment lists, so changes made elsewhere (new activities, deleted blocks, ...) are kept. */
+/** Writes only the changed assignment lists and periods off, so changes made elsewhere (new activities, deleted blocks, ...) are kept. */
 async function saveScheduleEdits(sectionSchedule: SectionSchedule, baseSchedule: SectionSchedule): Promise<SectionSchedule> {
   const { sessionId, sectionId } = sectionSchedule;
   const changedLists = getChangedAssignmentLists(baseSchedule, sectionSchedule);
+  const changedPeriodsOff = getChangedPeriodsOff(baseSchedule, sectionSchedule);
 
   return runTransaction(db, async (transaction) => {
     const serverSchedule = await getSectionScheduleDoc(sessionId, sectionId, transaction);
-    const updates: Record<string, number[]> = {};
-    let mergedSchedule = serverSchedule;
+    const updates: Record<string, number[] | SectionSchedule["alternatePeriodsOff"]> = {};
+    let mergedSchedule: SectionSchedule = serverSchedule;
 
     for (const location of changedLists) {
       // Also fails if the list's block or activity was deleted (serverList is undefined)
@@ -101,7 +103,32 @@ async function saveScheduleEdits(sectionSchedule: SectionSchedule, baseSchedule:
       mergedSchedule = setScheduleAssignmentList(mergedSchedule, location, editedList);
     }
 
-    if (changedLists.length > 0) {
+    for (const blockId of changedPeriodsOff.blockIds) {
+      // Also fails if the block was deleted
+      if (!isSameAssignmentList(serverSchedule.blocks[blockId]?.periodsOff, baseSchedule.blocks[blockId]?.periodsOff)) {
+        throw new ScheduleConflictError();
+      }
+      const { periodsOff } = sectionSchedule.blocks[blockId];
+      updates[`blocks.${blockId}.periodsOff`] = periodsOff;
+      mergedSchedule = {
+        ...mergedSchedule,
+        blocks: { ...mergedSchedule.blocks, [blockId]: { ...mergedSchedule.blocks[blockId], periodsOff } },
+      } as SectionSchedule;
+    }
+
+    for (const periodId of changedPeriodsOff.alternatePeriodIds) {
+      if (!isSameAssignmentList(serverSchedule.alternatePeriodsOff[periodId], baseSchedule.alternatePeriodsOff[periodId])) {
+        throw new ScheduleConflictError();
+      }
+      mergedSchedule = {
+        ...mergedSchedule,
+        alternatePeriodsOff: { ...mergedSchedule.alternatePeriodsOff, [periodId]: sectionSchedule.alternatePeriodsOff[periodId] },
+      };
+      // Written as one map since period IDs could contain characters that aren't allowed in a field path
+      updates.alternatePeriodsOff = mergedSchedule.alternatePeriodsOff;
+    }
+
+    if (Object.keys(updates).length > 0) {
       await updateSectionScheduleDoc(sessionId, sectionId, updates as unknown as UpdateData<SectionScheduleDoc>, transaction);
     }
     return mergedSchedule;

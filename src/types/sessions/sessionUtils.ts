@@ -1,4 +1,4 @@
-import { SectionType, Session } from "./sessionTypes";
+import { Bunk, SectionType, Session } from "./sessionTypes";
 import moment from "moment";
 
 export function getDayNumOfSession(date: string, session: Session) {
@@ -43,4 +43,9 @@ export function emptyAttendeeIds(): Session['attendeeIds'] {
 
 export function hasAttendee(session: Session, attendeeId: number): boolean {
   return attendeeIds(session).includes(attendeeId);
+}
+
+/** Bunks stay after their last member leaves the session, since schedules and preferences refer to them by number. */
+export function isEmptyBunk(bunk: Bunk): boolean {
+  return bunk.camperIds.length === 0 && bunk.counselorIds.length === 0;
 }
