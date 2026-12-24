@@ -8,6 +8,7 @@ import {
   DaysOffSchedule,
   Section,
 } from "@/types/sessions/sessionTypes";
+import { isEmptyBunk } from "@/types/sessions/sessionUtils";
 import {
   ScheduleIssue,
   ScheduleIssueCode,
@@ -317,7 +318,7 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
       for (const bunk of bunks) {
         const slots = bunkPlacements.get(bunk.bunkNum) ?? [];
 
-        if (!slots.length) {
+        if (!slots.length && !isEmptyBunk(bunk)) {
           add("BUNK_MISSING_ACTIVITY", `Bunk ${bunk.bunkNum} has no activity.`, { blockId, bunkNum: bunk.bunkNum });
         }
 

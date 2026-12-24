@@ -15,6 +15,11 @@ const navbarLinks: { name: string; href: string; roles: Role[] }[] = [
     href: "/people",
     roles: ["ADMIN"],
   },
+  {
+    name: "Areas & Posts",
+    href: "/program-areas",
+    roles: ["ADMIN"],
+  },
 ];
 
 export default function Navbar() {

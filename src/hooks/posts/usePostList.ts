@@ -9,7 +9,7 @@ import { flattenFirestoreInfiniteData } from "../utils";
 export function postListQueryOptions(firestoreQueryOptions: FirestoreQueryOptions<PostDoc> = {}) {
   return infiniteQueryOptions({
     queryKey: ['posts', firestoreQueryOptions],
-    queryFn: async ({ pageParam, client }) => {
+    queryFn: async ({ pageParam, client, signal }) => {
       const updatedQueryOptions = firestoreQueryOptions ? { ...firestoreQueryOptions } : {};
       if (pageParam) {
         if (pageParam.direction === 'next') {
@@ -21,7 +21,8 @@ export function postListQueryOptions(firestoreQueryOptions: FirestoreQueryOption
         }
       }
       const postsPage = await listPostDocs(updatedQueryOptions);
-      postsPage.docs.forEach((post: Post) => client.setQueryData(['posts', post.id], post))
+      // A cancelled request may be older than the data that's cached by now
+      if (!signal.aborted) postsPage.docs.forEach((post: Post) => client.setQueryData(['posts', post.id], post))
       return postsPage;
     },
     initialPageParam: undefined as TanstackQueryFirestorePageParam<PostDoc> | undefined,

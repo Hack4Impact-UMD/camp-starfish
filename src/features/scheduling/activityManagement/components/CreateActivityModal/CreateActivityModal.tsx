@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { useForm } from "@tanstack/react-form";
 import z from "zod";
+import useNotifications from "@/features/notifications/useNotifications";
 import { programAreaListQueryOptions } from "@/hooks/programAreas/useProgramAreaList";
 import { ErrorBoundary } from "react-error-boundary";
 import { Suspense } from "react";
@@ -56,7 +57,14 @@ function CreateActivityModal(props: CreateActivityModalProps) {
     }),
   );
 
+  // Areas saved without age groups are available to everyone
+  const getProgramAreasForAgeGroup = (ageGroup: AgeGroup) =>
+    programAreasQuery.data.filter(
+      (area) => area.ageGroups?.includes(ageGroup) !== false,
+    );
+
   const createActivityMutation = useCreateActivity();
+  const notifications = useNotifications();
 
   const validationSchema =
     sectionScheduleQuery.data.type === "BUNDLE"
@@ -79,22 +87,25 @@ function CreateActivityModal(props: CreateActivityModalProps) {
     validators: {
       onSubmit: CreateActivityFormDataSchema,
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: ({ value }) => {
       const validationResult = CreateActivityFormDataSchema.safeParse(value);
       if (!validationResult.success) {
         return;
       }
-      await createActivityMutation.mutateAsync(
-        {
-          sessionId,
-          sectionId,
-          blockId,
-          ...validationResult.data,
-        },
-        {
-          onSuccess: () => modals.close(createActivityModalId(props)),
-        },
-      );
+      createActivityMutation
+        .mutateAsync(
+          {
+            sessionId,
+            sectionId,
+            blockId,
+            ...validationResult.data,
+          },
+          { onSuccess: () => modals.close(createActivityModalId(props)) },
+        )
+        // Not in onError, which is skipped if the modal was closed in the meantime
+        .catch((error: Error) =>
+          notifications.error(error.message, "Failed to create activity"),
+        );
     },
   });
 
@@ -159,7 +170,17 @@ function CreateActivityModal(props: CreateActivityModalProps) {
               <Radio.Group
                 label="Age Group"
                 value={field.state.value}
-                onChange={(value: AgeGroup) => field.handleChange(value)}
+                onChange={(value: AgeGroup) => {
+                  field.handleChange(value);
+                  const programAreaId = form.getFieldValue("programAreaId");
+                  if (
+                    !getProgramAreasForAgeGroup(value).some(
+                      (area) => area.id === programAreaId,
+                    )
+                  ) {
+                    form.setFieldValue("programAreaId", null);
+                  }
+                }}
                 onBlur={field.handleBlur}
                 required
               >
@@ -188,18 +209,24 @@ function CreateActivityModal(props: CreateActivityModalProps) {
             }}
           >
             {(field) => (
-              <Select
-                label="Program Area"
-                data={programAreasQuery.data.map((programArea) => ({
-                  value: programArea.id,
-                  label: `${programArea.id}: ${programArea.name}`,
-                }))}
-                value={field.state.value}
-                onChange={(value) => field.handleChange(value)}
-                onBlur={field.handleBlur}
-                error={field.state.meta.errors.join(", ")}
-                required
-              />
+              <form.Subscribe selector={(state) => state.values.ageGroup}>
+                {(ageGroup) => (
+                  <Select
+                    label="Program Area"
+                    data={getProgramAreasForAgeGroup(ageGroup ?? "NAV").map(
+                      (programArea) => ({
+                        value: programArea.id,
+                        label: `${programArea.id}: ${programArea.name}`,
+                      }),
+                    )}
+                    value={field.state.value}
+                    onChange={(value) => field.handleChange(value)}
+                    onBlur={field.handleBlur}
+                    error={field.state.meta.errors.join(", ")}
+                    required
+                  />
+                )}
+              </form.Subscribe>
             )}
           </form.Field>
         </>
@@ -207,7 +234,7 @@ function CreateActivityModal(props: CreateActivityModalProps) {
       <Button
         color="green"
         onClick={form.handleSubmit}
-        loading={form.state.isSubmitting}
+        loading={createActivityMutation.isPending}
       >
         Submit
       </Button>

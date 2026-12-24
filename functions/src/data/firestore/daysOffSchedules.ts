@@ -30,6 +30,11 @@ export async function getDaysOffScheduleDoc(sessionId: string, transaction?: Tra
   return fromFirestore(snapshot);
 }
 
+export async function getDaysOffScheduleDocIfExists(sessionId: string, transaction: Transaction): Promise<DaysOffSchedule | undefined> {
+  const snapshot = await transaction.get(getDaysOffScheduleDocRef(sessionId));
+  return snapshot.exists ? fromFirestore(snapshot) : undefined;
+}
+
 export async function listDaysOffScheduleDocs(sessionId: string, queryOptions?: FirestoreQueryOptions<DaysOffScheduleDoc>): Promise<PaginatedQueryResponse<DaysOffSchedule, DaysOffScheduleDoc>> {
   const snapshots = await executeQuery<DaysOffScheduleDoc>(getDaysOffScheduleCollectionRef(sessionId), { queryOptions });
   return mapSnapshotsToPaginatedQueryResult(snapshots, fromFirestore);

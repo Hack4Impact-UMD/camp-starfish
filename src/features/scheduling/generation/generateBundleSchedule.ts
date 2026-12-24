@@ -1,3 +1,4 @@
+import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
 import { StaffAttendee, CamperAttendee, AdminAttendee, Attendee, DaysOffSchedule, Section } from "@/types/sessions/sessionTypes";
 import { ActivityPreferences, BundleActivityWithAssignments, BundleBlock, BundleSectionSchedule } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
@@ -6,6 +7,7 @@ import { getBlocksInOrder } from "@/types/scheduling/schedulingUtils";
 import partition from "@/utils/data/partition";
 import { groupBy } from "@/utils/data/groupBy";
 import { isDayInRange } from "@/utils/timeUtils";
+import { OCP_CHAT_PROGRAM_AREA_ID, SWIM_PROGRAM_AREA_ID } from "@/features/scheduling/validation/constants";
 import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
 
 interface GenerateBundleScheduleRequest {
@@ -78,7 +80,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
 
   const { trueGroup: navCampers, falseGroup: ocpCampers } = partition(campers, camper => camper.ageGroup === "NAV");
 
-  const navSwimActivities = Object.values(newSchedule.blocks).map((block) => Object.values(block.activities).find(activity => activity.programAreaId === "WF" && activity.ageGroup === "NAV")).filter(activity => !!activity);
+  const navSwimActivities = Object.values(newSchedule.blocks).map((block) => Object.values(block.activities).find(activity => activity.programAreaId === SWIM_PROGRAM_AREA_ID && activity.ageGroup === "NAV")).filter(activity => !!activity);
   if (navSwimActivities.length !== 0) {
     const maxNavCampersPerSwimActivity = Math.ceil(navCampers.length / navSwimActivities.length);
     for (const camper of shuffle(navCampers)) {
@@ -94,7 +96,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
     }
   }
 
-  const ocpSwimActivities = Object.values(newSchedule.blocks).map((block) => Object.values(block.activities).find(activity => activity.programAreaId === "WF" && activity.ageGroup === "OCP")).filter(activity => !!activity);
+  const ocpSwimActivities = Object.values(newSchedule.blocks).map((block) => Object.values(block.activities).find(activity => activity.programAreaId === SWIM_PROGRAM_AREA_ID && activity.ageGroup === "OCP")).filter(activity => !!activity);
   if (ocpSwimActivities.length !== 0) {
     // After the first bundle, level 4-5 OCP campers may opt out of swim.
     const ocpCampersNeedingSwimActivities = ocpCampers.filter(camper => isFirstBundleOfSession || !(camper.level >= 4 && camper.isOptedOutFromSwim));
@@ -115,7 +117,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
   // The block each OCP chat activity is in, so a camper's chat isn't put in the block where they already swim
   const blockByOcpChatActivity = new Map<BundleActivityWithAssignments, BundleBlock>();
   for (const block of Object.values(newSchedule.blocks)) {
-    const ocpChatActivity = Object.values(block.activities).find(activity => activity.programAreaId === "OCP");
+    const ocpChatActivity = Object.values(block.activities).find(activity => activity.programAreaId === OCP_CHAT_PROGRAM_AREA_ID);
     if (ocpChatActivity) blockByOcpChatActivity.set(ocpChatActivity, block);
   }
   const ocpChatActivities = [...blockByOcpChatActivity.keys()];
@@ -139,7 +141,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
 
   // Fill each block's regular activities. Swim and OCP chat were assigned above, so campers are only
   // placed in regular activities for their own age group.
-  const isSpecialActivity = (activity: { programAreaId: string }) => activity.programAreaId === "WF" || activity.programAreaId === "OCP";
+  const isSpecialActivity = (activity: { programAreaId: string }) => activity.programAreaId === SWIM_PROGRAM_AREA_ID || activity.programAreaId === OCP_CHAT_PROGRAM_AREA_ID;
   for (const [blockId, block] of objectEntries(newSchedule.blocks)) {
     const unassignedCampers = campers.filter(camper => Object.values(block.activities).every(activity => !activity.camperIds.includes(camper.attendeeId)));
     for (const ageGroupCampers of partitionByAgeGroup(unassignedCampers)) {
@@ -159,7 +161,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
         if (eligibleActivities.length === 0) {
           eligibleActivities = candidateActivities;
         }
-        const chosenActivity = eligibleActivities.sort((a, b) => (camperPrefs[a.programAreaId] ?? 99) - (camperPrefs[b.programAreaId] ?? 99))[0];
+        const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs, a.programAreaId, b.programAreaId))[0];
         chosenActivity.camperIds.push(camper.attendeeId);
       }
     }

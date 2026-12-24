@@ -1,11 +1,17 @@
 import { BunkDoc } from "@/data/firestore/types/documents";
 import { RootLevelCollection, SessionsSubcollection } from "@/data/firestore/types/collections";
-import { DocumentReference, Transaction, WithFieldValue, WriteBatch } from "firebase-admin/firestore";
+import { CollectionReference, DocumentReference, Transaction, WithFieldValue, WriteBatch } from "firebase-admin/firestore";
 import { adminDb } from "../../config/firebaseAdminConfig";
 import { setDoc } from "./firestoreAdminOperations";
 
 export function getBunkDocRef(sessionId: string, bunkNum: number) {
   return adminDb.collection(RootLevelCollection.SESSIONS).doc(sessionId).collection(SessionsSubcollection.BUNKS).doc(String(bunkNum)) as DocumentReference<BunkDoc, BunkDoc>;
+}
+
+/** Reads every bunk of a session, by bunk number. */
+export async function getBunkDocsByNum(sessionId: string, transaction: Transaction): Promise<Map<number, BunkDoc>> {
+  const snapshot = await transaction.get(adminDb.collection(RootLevelCollection.SESSIONS).doc(sessionId).collection(SessionsSubcollection.BUNKS) as CollectionReference<BunkDoc, BunkDoc>);
+  return new Map(snapshot.docs.map(doc => [Number(doc.id), doc.data()]));
 }
 
 /** Reads several bunks at once; bunks that don't exist yet are undefined. */

@@ -4,7 +4,7 @@ import { NIGHT_SCHEDULE_POSITIONS } from "@/types/sessions/nightScheduleUtils";
 
 /**
  * Rules a schedule can break. Messages are ready to display; the other fields
- * let the UI jump to the block, activity, person, bunk, or night.
+ * let the UI jump to the block, activity, person, bunk, night, or freeplay post.
  */
 export const SCHEDULE_ISSUE_CODES = [
   "INVALID_SCHEDULE",
@@ -44,6 +44,8 @@ export const SCHEDULE_ISSUE_CODES = [
   "NIGHT_UNDERSTAFFED",
   "NIGHT_UNKNOWN_ASSIGNEE",
   "NIGHT_UNKNOWN_BUNK",
+  "FREEPLAY_POST_UNFILLED",
+  "FREEPLAY_CAMPER_MISSING_BUDDY",
 ] as const;
 
 export const SCHEDULE_ISSUE_SEVERITIES = ["error", "warning"] as const;
@@ -69,6 +71,7 @@ export const scheduleIssueSchema = z
     camperCount: z.number().int().nonnegative().optional(),
     counselorCount: z.number().int().nonnegative().optional(),
     programAreaId: z.string().optional(),
+    postId: z.string().optional(),
     ageGroup: z.enum(AGE_GROUPS).optional(),
     expected: z.number().int().optional(),
     actual: z.number().int().optional(),

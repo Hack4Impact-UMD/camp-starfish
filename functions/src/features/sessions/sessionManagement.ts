@@ -19,7 +19,12 @@ export const deleteSession = onCall(async (req) => {
   }
 
   try {
-    await adminDb.recursiveDelete(adminDb.collection(RootLevelCollection.SESSIONS).doc(result.data.sessionId));
+    const sessionRef = adminDb.collection(RootLevelCollection.SESSIONS).doc(result.data.sessionId);
+    // Deleting the session together with its data would remove it even if some of its data couldn't be deleted.
+    // Deleted last, it stays in the list until everything else is gone, so deleting it can be tried again.
+    const subcollections = await sessionRef.listCollections();
+    await Promise.all(subcollections.map((subcollection) => adminDb.recursiveDelete(subcollection)));
+    await sessionRef.delete();
   } catch {
     throw new HttpsError("internal", "Failed to delete the session.");
   }
