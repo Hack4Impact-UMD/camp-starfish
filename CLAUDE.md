@@ -190,6 +190,8 @@ Block times are stored as time-only values on 1970-01-01; a block repeats on eac
   - Making someone miss only their day off also needs per-day assignments or substitutes in the schedule's data model.
 - Night schedules aren't affected: they check the exact date.
 
+**About one staff member per camper** (not confirmed with the camp). Validation warns when an activity's staff and camper counts differ by more than one (`MAX_STAFFING_IMBALANCE` in `validation/constants.ts`), and `generateBundleSchedule.ts` aims for the same ratio. With fewer staff than campers, nearly every activity gets this warning. Ask the camp for their real target before changing it.
+
 ---
 
 ## 10. Build, Run, Test
@@ -256,12 +258,18 @@ There is **no unit test framework wired up** (no Jest/Vitest config, no `.test.*
 
 ## 11. Known Issues, Risks & Missing Pieces
 
-1. **Unwired generators**: `useGenerateDaysOffSchedule`, `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates days-off assignments, night schedules or freeplays (creating a session only adds an empty days-off document). PDF export works without a freeplay (the freeplay column shows N/A).
-2. **Apps Script**: `apps-script/src` is empty, but `src/data/appsScriptService.ts` still wraps sheet-creation functions and `appsscript.json` sets `executionApi.access: "ANYONE"`. `tsc -p apps-script` fails on node_modules typings (the esbuild build is unaffected).
-3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section.
-4. **Rules**: STAFF can write `programAreas` and `posts`; confirm whether that's intended.
-5. **Dual date libraries** (`moment` and `dayjs`).
-6. **No unit test framework**; only the Firestore rules tests (`test/rules/`).
+1. **Unwired generators**: `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates night schedules or freeplays. PDF export works without a freeplay (the freeplay column shows N/A).
+2. **Apps Script**: `apps-script/src` contains no script code (only the manifest and an empty `globals.d.ts`), and nothing in the app calls Apps Script. `tsc -p apps-script` fails on node_modules typings (the esbuild build is unaffected).
+3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section. This may change; see "Decisions that may change" in §9.
+4. **Dual date libraries** (`moment` and `dayjs`).
+5. **No unit test framework**; only the Firestore rules tests (`test/rules/`).
+6. **Bundle generation isn't optimal**: `generateBundleSchedule.ts` makes one pass with random tie-breaks, so results differ per run and can contain avoidable issues. What can be done:
+   - Only put swim and OCP chat in their allowed blocks (`NAV_SWIM_BLOCK_IDS`, `OCP_SWIM_BLOCK_IDS`, `OCP_CHAT_BLOCK_IDS`), or report the misplaced activity once. It currently uses any block that has the activity, which gives one error per camper.
+   - Spread campers evenly. Activities are filled to a maximum, so the last one can end up below the minimum of 4.
+   - Avoid no-no conflicts it could prevent. A camper is placed with someone on their no-no list when the other activities are full.
+   - Generate several schedules and keep the one with the fewest errors.
+
+   Many issues come from the section's setup instead: fewer admins than activities in a block, too many activities for the number of campers, or no alternate period off for program counselors.
 
 ---
 
