@@ -1,3 +1,4 @@
+import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
 import { StaffAttendee, CamperAttendee, AdminAttendee, Attendee, DaysOffSchedule, Section } from "@/types/sessions/sessionTypes";
 import { ActivityPreferences, BundleActivityWithAssignments, BundleBlock, BundleSectionSchedule } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
@@ -160,7 +161,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
         if (eligibleActivities.length === 0) {
           eligibleActivities = candidateActivities;
         }
-        const chosenActivity = eligibleActivities.sort((a, b) => (camperPrefs[a.programAreaId] ?? 99) - (camperPrefs[b.programAreaId] ?? 99))[0];
+        const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs, a.programAreaId, b.programAreaId))[0];
         chosenActivity.camperIds.push(camper.attendeeId);
       }
     }

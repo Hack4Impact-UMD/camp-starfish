@@ -18,9 +18,10 @@ service cloud.firestore {
       return isStaff() || isAdmin();
     }
 
-    // Kept in sync with /people by Cloud Functions (Admin SDK), so clients only read it
+    // Names of everyone, including campers outside the user's sessions, so only ADMINs read it.
+    // Kept in sync with /people by Cloud Functions (Admin SDK), so clients never write it
     match /personDirectory/{pageId} {
-      allow read: if isStaffOrAdmin();
+      allow read: if isAdmin();
       allow write: if false;
     }
 
@@ -92,19 +93,20 @@ service cloud.firestore {
       }
     }
 
+    // Only written by Cloud Functions (Admin SDK), which check who can be created or deleted
     match /people/{personId} {
       allow read: if isAdmin();
-      allow write: if isAdmin();
+      allow write: if false;
     }
     
     match /programAreas/{areaId} {
       allow read: if isStaffOrAdmin();
-      allow write: if isStaffOrAdmin();
+      allow write: if isAdmin();
     }
     
     match /posts/{postId} {
       allow read: if isStaffOrAdmin();
-      allow write: if isStaffOrAdmin();
+      allow write: if isAdmin();
     }
   }
 }

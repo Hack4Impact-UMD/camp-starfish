@@ -2,6 +2,7 @@ import { deleteSectionDoc } from "@/data/firestore/sections";
 import { deletePublishedSectionScheduleDoc, deleteSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { deleteActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { db } from "@/config/firebase";
+import useNotifications from "@/features/notifications/useNotifications";
 import { useMutation } from "@tanstack/react-query";
 import { writeBatch } from "firebase/firestore";
 
@@ -22,10 +23,17 @@ async function deleteSection(req: DeleteSectionRequest) {
 }
 
 export default function useDeleteSection() {
+  const { error } = useNotifications();
   return useMutation({
     mutationFn: (req : DeleteSectionRequest) => deleteSection(req),
-    // Refetch the session's sections (and drop the deleted section's cached queries) so it disappears from the UI
-    onSuccess: (_data, { sessionId }, _result, { client }) =>
-      client.invalidateQueries({ queryKey: ['sessions', sessionId, 'sections'] }),
+    onSuccess: async (_data, { sessionId, sectionId }, _result, { client }) => {
+      // Skip the deleted section's own queries, since refetching them would only fail
+      await client.invalidateQueries({
+        queryKey: ['sessions', sessionId, 'sections'],
+        predicate: (query) => query.queryKey[3] !== sectionId,
+      });
+      client.removeQueries({ queryKey: ['sessions', sessionId, 'sections', sectionId] });
+    },
+    onError: (err) => error(`Failed to delete section: ${err.message}`),
   });
 }

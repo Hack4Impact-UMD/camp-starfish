@@ -50,10 +50,13 @@ interface BaseAttendee {
 export const AGE_GROUPS = ["NAV", "OCP"] as const;
 export type AgeGroup = (typeof AGE_GROUPS)[number];
 
+export const SWIM_LEVELS = [1, 2, 3, 4, 5] as const;
+export type SwimLevel = (typeof SWIM_LEVELS)[number];
+
 export interface CamperAttendee extends BaseAttendee {
   role: "CAMPER";
   ageGroup: AgeGroup;
-  level: 1 | 2 | 3 | 4 | 5;
+  level: SwimLevel;
   bunk: number;
   isOptedOutFromSwim: boolean;
 }
