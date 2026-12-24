@@ -26,7 +26,7 @@ Repository: `Hack4Impact-UMD/camp-starfish`. Production target: Firebase (`us-ce
 - **Dates**: `moment` is used throughout the domain types; `dayjs` is also a dependency (consolidation pending)
 
 ### Backend — Cloud Functions (`functions/package.json`)
-- Node.js `22`, `firebase-functions ^7` (v2 triggers), `firebase-admin ^13`, `googleapis`, Zod `^4`
+- Node.js `22`, `firebase-functions ^7` (v2 triggers), `firebase-admin ^13`, Zod `^4`
 - **Build**: `tsc && tsc-alias` (resolves `@/*` aliases, which point into the frontend `src/`, at build time)
 
 ### Google Apps Script (`apps-script/`)
@@ -93,7 +93,7 @@ camp-starfish/
 | `/sessions/[sessionId]/[sectionId]/preferences` | `PreferencesPage`: enter/edit activity preference ranks per camper (per bunk for bunk jamboree), CSV template + import, printable blank form (PDF); not for COMMON sections | ADMIN |
 
 ### Key folders
-- `src/auth/` — `AuthProvider`, `useAuth`, `RequireAuth`, `authN.ts` (Google/Microsoft popup sign-in), `googleAuthZ.ts`.
+- `src/features/auth/` — `AuthProvider`, `useAuth`, `RequireAuth`, `signInWithProviderPopup.ts` (Google/Microsoft popup sign-in).
 - `src/data/firestore/` — all Firestore access, one module per collection, built on `firestoreClientOperations.ts`. `types/documents.ts` (Firestore shapes), `types/collections.ts` (collection names), `types/queries.ts`.
 - `src/hooks/` — TanStack Query wrappers per resource (`use<Verb><Resource>`); list hooks are infinite queries flattened with `flattenFirestoreInfiniteData`.
 - `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves), `publishing/`, `blockManagement/`, `activityManagement/`, `preferences/` (rank entry, CSV template and import), `exporting/` (PDF).
@@ -107,7 +107,7 @@ camp-starfish/
 ## 5. `functions/src/` — Cloud Functions Detail
 
 `index.ts` exports:
-- **`checkAllowlist`** (`beforeUserCreated`): looks up the email in `people`, rejects campers, unknown emails and already-linked people, stores the `uid`, and sets `role` / `campminderId` (/ `isSuperAdmin`) claims.
+- **`checkAllowlist`** (`beforeUserCreated`): only accepts Google and Microsoft sign-ins, looks up the email in `people`, rejects campers, unknown emails and already-linked people, stores the `uid`, and sets `role` / `campminderId` (/ `isSuperAdmin`) claims.
 - **`deletePerson`** (callable, ADMIN): deletes the person doc and their Auth account; refuses super admins and the caller.
 - **`processCamperCsv` / `processCounselorCsv`** (callable, ADMIN): Zod-validated; create people that don't exist yet.
 - **`onPersonCreated` / `onPersonUpdated` / `onPersonDeleted`**: keep the paged `personDirectory` collection in sync (pages are capped by entry count).
@@ -115,7 +115,6 @@ camp-starfish/
 - **`removeAttendee`** (callable, ADMIN): removes a person from a session; deletes their attendee doc and days off, and takes them out of bunk docs, session attendee IDs and camper activity preferences in one transaction. Schedules aren't rewritten: `SectionPage` warns ADMINs about people no longer in the session and offers REMOVE FROM SCHEDULE (then save and publish again).
 - **`updateAttendee`** (callable, ADMIN): changes a camper's bunk, age group and swim level, or a staff member's bunk and lead status (ADMIN attendees have nothing to update); keeps bunk docs, session attendee IDs and activity preferences in sync in one transaction. Schedules aren't rewritten.
 - **`deleteSession`** (callable, ADMIN): recursively deletes a session and all its subcollections.
-- **`handleOAuth2Code`**, **`appsScriptEndpoint`**: Google OAuth2 + Apps Script bridge.
 
 Data access lives in `functions/src/data/firestore/` on top of `firestoreAdminOperations.ts`. `adminDb` uses `ignoreUndefinedProperties`.
 
@@ -123,7 +122,7 @@ Data access lives in `functions/src/data/firestore/` on top of `firestoreAdminOp
 
 ## 6. `apps-script/src/` — Google Apps Script Detail
 
-The preference-spreadsheet code that used to live here has been removed; `src/` only holds `appsscript.json` (manifest, Moment library, Sheets scope, `executionApi.access: "ANYONE"`) and an empty `globals.d.ts`. The client wrappers in `src/data/appsScriptService.ts` and the `appsScriptEndpoint` Cloud Function remain, but nothing in the UI calls them. Build: `npm run build` (esbuild → `dist/`), deploy: `npm run deploy` (`clasp push --force`).
+The preference-spreadsheet code that used to live here has been removed; `src/` only holds `appsscript.json` (manifest, Moment library, Sheets scope, `executionApi.access: "MYSELF"`) and an empty `globals.d.ts`. The app has no Apps Script bridge: the callable endpoint, its client wrappers and the Google OAuth2 token flow have been removed. Build: `npm run build` (esbuild → `dist/`), deploy: `npm run deploy` (`clasp push --force`).
 
 ---
 
@@ -148,8 +147,8 @@ When adding new UI:
 ## 8. Authentication & Authorization
 
 - Firebase Auth (Google / Microsoft popups) with custom claims `role` and `campminderId` (person ID), set by `checkAllowlist`.
-- Client guard: `src/auth/RequireAuth.tsx`; pages also hide editing controls for non-ADMINs.
-- Server guard: `firestore.rules`. ADMINs read/write sessions and everything under them; STAFF can read sessions they attend (`attendeeIds.staff`) and only the **published** schedule copy (`publishedSchedule`), never the working `schedule` or `activityPreferences`. `people` is ADMIN-only; `personDirectory` is read-only for clients (Cloud Functions write it). Rules tests: `npm run test:rules`.
+- Client guard: `src/features/auth/RequireAuth.tsx`; pages also hide editing controls for non-ADMINs.
+- Server guard: `firestore.rules`. ADMINs read/write sessions and everything under them; STAFF can read sessions they attend (`attendeeIds.staff`) and only the **published** schedule copy (`publishedSchedule`), never the working `schedule` or `activityPreferences`. `people` and `personDirectory` are readable by ADMINs only, and only Cloud Functions write them. `programAreas` and `posts` are readable by STAFF and ADMINs, writable by ADMINs only. Rules tests: `npm run test:rules`.
 - `storage.rules` denies all access (Storage isn't used).
 
 ---
@@ -161,7 +160,6 @@ people/{personId}                 # Campminder person ID
 personDirectory/{page}            # { [personId]: { name, role } }, maintained by Cloud Functions
 programAreas/{areaId}
 posts/{postId}
-googleOAuth2Tokens/{uid}
 sessions/{sessionId}              # name, startDate, endDate, attendeeIds { admins, staff, campers { NAV, OCP } }
   ├─ attendees/{personId}         # CAMPER | STAFF | ADMIN snapshot + bunk, ageGroup, level, ...
   ├─ bunks/{bunkNum}              # leadCounselorId (0 = none), counselorIds, camperIds
@@ -243,11 +241,10 @@ There is **no unit test framework wired up** (no Jest/Vitest config, no `.test.*
 ## 11. Known Issues, Risks & Missing Pieces
 
 1. **Unwired generators**: `useGenerateDaysOffSchedule`, `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates days-off assignments, night schedules or freeplays (creating a session only adds an empty days-off document). PDF export works without a freeplay (the freeplay column shows N/A).
-2. **Apps Script**: `apps-script/src` is empty, but `src/data/appsScriptService.ts` still wraps sheet-creation functions and `appsscript.json` sets `executionApi.access: "ANYONE"`. `tsc -p apps-script` fails on node_modules typings (the esbuild build is unaffected).
+2. **Apps Script**: `apps-script/src` contains no script code (only the manifest and an empty `globals.d.ts`), and nothing in the app calls Apps Script. `tsc -p apps-script` fails on node_modules typings (the esbuild build is unaffected).
 3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section.
-4. **Rules**: STAFF can write `programAreas` and `posts`; confirm whether that's intended.
-5. **Dual date libraries** (`moment` and `dayjs`).
-6. **No unit test framework**; only the Firestore rules tests (`test/rules/`).
+4. **Dual date libraries** (`moment` and `dayjs`).
+5. **No unit test framework**; only the Firestore rules tests (`test/rules/`).
 
 ---
 
@@ -275,7 +272,7 @@ There is **no unit test framework wired up** (no Jest/Vitest config, no `.test.*
 | Adjust theme | `src/styles/globalTheme.ts`, then `npm run generate:theme` |
 | Restyle a Mantine component globally | `src/styles/components/<Component>ThemeExtension.ts(x)` |
 | Add scheduling logic | `src/features/` (scheduler files) |
-| Modify Drive/Sheets integration | `apps-script/src/` + `functions/src/features/googleAppsScript.ts` |
+| Modify the Apps Script project | `apps-script/src/` |
 | Seed local data | `scripts/generate-emulator-data.ts` |
 
 ---
