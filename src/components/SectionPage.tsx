@@ -21,7 +21,9 @@ import useSaveSectionSchedule, {
 } from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
 import openConfirmationModal from "./modals/ConfirmationModal";
 import useNotifications from "@/features/notifications/useNotifications";
-import useUnsavedChangesWarning from "@/hooks/useUnsavedChangesWarning";
+import useUnsavedChangesWarning, {
+  UNSAVED_CHANGES_GUARD_ATTRIBUTE,
+} from "@/hooks/useUnsavedChangesWarning";
 import PageContainer from "@/components/PageContainer";
 import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
@@ -33,6 +35,7 @@ import { attendeeIds } from "@/types/sessions/sessionUtils";
 import { validateSectionSchedule } from "@/features/scheduling/validation/validateSectionSchedule";
 import { useSuspenseQueries } from "@tanstack/react-query";
 import moment from "moment";
+import Link from "next/link";
 
 interface SectionPageProps {
   sessionId: string;
@@ -474,6 +477,15 @@ function SectionPageContent(props: SectionPageContentProps) {
               }}
             >
               PUBLISH
+            </Button>
+            <Button
+              component={Link}
+              href={`/sessions/${session.id}/${section.id}/preferences`}
+              color="green"
+              variant="outline"
+              {...{ [UNSAVED_CHANGES_GUARD_ATTRIBUTE]: true }}
+            >
+              PREFERENCES
             </Button>
           </>
         )}
