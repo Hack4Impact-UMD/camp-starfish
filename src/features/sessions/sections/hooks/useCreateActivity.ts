@@ -88,6 +88,9 @@ async function createActivity(req: CreateActivityRequest) {
         throw new Error("Cannot have multiple activities in the same block and program area");
       }
       const programArea = await getProgramAreaDoc(rest.programAreaId, transaction);
+      if (programArea.ageGroups?.includes(rest.ageGroup) === false) {
+        throw new Error(`Program area ${programArea.id} is not available for ${rest.ageGroup}`);
+      }
       if (programArea.isDeleted) {
         throw new Error("Program area does not exist");
       }
