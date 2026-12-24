@@ -2,7 +2,7 @@ import { DaysOffScheduleDoc } from "@/data/firestore/types/documents";
 import { DaysOffSchedule } from "@/types/sessions/sessionTypes";
 import { RootLevelCollection, SessionsSubcollection } from "@/data/firestore/types/collections";
 import { deleteDoc, executeQuery, FirestoreQueryOptions, getDoc, mapSnapshotsToPaginatedQueryResult, PaginatedQueryResponse, setDoc, updateDoc } from "./firestoreAdminOperations";
-import moment from "moment";
+import { parseCalendarDay } from "@/utils/timeUtils";
 import { CollectionReference, DocumentReference, DocumentSnapshot, QueryDocumentSnapshot, Transaction, UpdateData, WithFieldValue, WriteBatch } from "firebase-admin/firestore";
 import { adminDb } from "../../config/firebaseAdminConfig";
 
@@ -12,8 +12,8 @@ function fromFirestore(snapshot: DocumentSnapshot<DaysOffScheduleDoc, DaysOffSch
   const daysOffDoc = snapshot.data() as DaysOffScheduleDoc;
   return {
     sessionId: snapshot.ref.parent.parent!.id,
-    daysOffInSession: daysOffDoc.daysOffInSession.map(d => moment(d.toDate())),
-    daysOffByCounselorId: Object.keys(daysOffDoc.daysOffByCounselorId).reduce((acc, counselorId) => ({ ...acc, [counselorId]: daysOffDoc.daysOffByCounselorId[Number(counselorId)].map(d => moment(d.toDate())) }), {}),
+    daysOffInSession: daysOffDoc.daysOffInSession.map(parseCalendarDay),
+    daysOffByCounselorId: Object.keys(daysOffDoc.daysOffByCounselorId).reduce((acc, counselorId) => ({ ...acc, [counselorId]: daysOffDoc.daysOffByCounselorId[Number(counselorId)].map(parseCalendarDay) }), {}),
   }
 }
 

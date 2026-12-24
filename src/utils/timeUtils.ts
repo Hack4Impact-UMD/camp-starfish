@@ -1,4 +1,4 @@
-import { isMoment } from "moment";
+import moment, { isMoment } from "moment";
 import { Moment } from "moment";
 import z from "zod";
 
@@ -8,6 +8,18 @@ export function momentRangesOverlap(range1: [Moment, Moment], range2: [Moment, M
 
 export function isDayInRange(day: Moment, range: [Moment, Moment]) {
   return range[0].isSameOrBefore(day, 'day') && range[1].isSameOrAfter(day, 'day');
+}
+
+const CALENDAR_DAY_FORMAT = "YYYY-MM-DD";
+
+/** Formats a day for storage without a time or timezone, so it stays the same calendar day wherever it's read. */
+export function formatCalendarDay(day: Moment): string {
+  return day.format(CALENDAR_DAY_FORMAT);
+}
+
+/** Reads a stored day as local midnight. Older documents store days as timestamps, which can fall on another day in other timezones. */
+export function parseCalendarDay(day: string | { toDate: () => Date }): Moment {
+  return typeof day === "string" ? moment(day, CALENDAR_DAY_FORMAT, true) : moment(day.toDate());
 }
 
 export const TimeOnlyMomentSchema = z.custom<Moment>((obj: unknown) => isMoment(obj) && obj.isValid() && obj.year() === 1970 && obj.month() === 0 && obj.date() === 1).brand("TimeOnlyMoment");

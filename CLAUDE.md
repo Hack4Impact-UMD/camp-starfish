@@ -90,6 +90,7 @@ camp-starfish/
 | `/sessions` | Session list (`SessionsPage`, infinite scroll); ADMINs can create sessions, and edit or delete them in edit mode | ADMIN, STAFF (their sessions) |
 | `/sessions/[sessionId]` | Session calendar of sections + directory block; ADMINs can create, edit and delete sections (including COMMON ones) from the calendar | ADMIN, STAFF |
 | `/sessions/[sessionId]/directory` | Attendee directory table | ADMIN, STAFF |
+| `/sessions/[sessionId]/days-off` | Generate, edit and save days off | ADMIN |
 | `/sessions/[sessionId]/[sectionId]` | `SectionPage`: activity grid, generate/save/publish, validation, PDF export | ADMIN edits, STAFF view published copy |
 | `/sessions/[sessionId]/[sectionId]/preferences` | `PreferencesPage`: enter/edit activity preference ranks per camper (per bunk for bunk jamboree), CSV template + import, printable blank form (PDF); not for COMMON sections | ADMIN |
 
@@ -174,7 +175,22 @@ sessions/{sessionId}              # name, startDate, endDate, attendeeIds { admi
       └─ activityPreferences/activityPreferences
 ```
 
-Block times are stored as time-only values on 1970-01-01; a block repeats on each day of its section. Activity preferences are keyed by camper ID (bunk number for bunk jamboree), then by program area ID (bundle) or activity name (jamboree). Composite indexes are in `firestore.indexes.json`. Source of truth for shapes: `src/types/` and `src/data/firestore/types/documents.ts`.
+Block times are stored as time-only values on 1970-01-01; a block repeats on each day of its section. Activity preferences are keyed by camper ID (bunk number for bunk jamboree), then by program area ID (bundle) or activity name (jamboree). Composite indexes are in `firestore.indexes.json`. Source of truth for shapes: `src/types/` and `src/data/firestore/types/documents.ts`. Days off are stored as `YYYY-MM-DD` strings (older documents have timestamps); use `formatCalendarDay` / `parseCalendarDay`.
+
+### Decisions that may change
+
+**One day off makes a counselor miss the whole section** (decided 2026-12-21, for now). A counselor with any day off between a section's start and end dates isn't scheduled in that section at all. This is a current choice, not a fixed requirement, so expect it to change.
+
+- **Why it works this way**: a block repeats on every day of its section, so a schedule can't leave someone out for only one day.
+- **Consequence**: everyone gets one day off per full Sunday-Saturday week, so longer sections lose much of their staff. With 40 staff and 8 admins, about 27 of 48 counselors are left for a 3-day section, 13 for 5 days and 1-2 for 7 days (none if those are a full Sunday-Saturday week). The Days Off page shows how many counselors and admins each section keeps and warns when nobody is left, but doesn't prevent it.
+- **To change it**, update all of these together:
+  - Generation: `generateBundleSchedule.ts`, `generateBunkJamboreeSchedule.ts`, `generateNonBunkJamboreeSchedule.ts`
+  - Validation: `validateSectionSchedule.ts` (`SCHEDULED_ON_DAY_OFF`) and `dayOffsDuringSection` in `validationUtils.ts`
+  - Days off: `hasDayOffInSection` (used by `getDayOffCosts`, `getDaysOffWarnings` and `getSectionAvailability`) in `generateDaysOffSchedule.ts`, and the text in `daysOffWarningMessages.ts` and `SectionAvailabilityTable.tsx`
+  - Making someone miss only their day off also needs per-day assignments or substitutes in the schedule's data model.
+- Night schedules aren't affected: they check the exact date.
+
+**About one staff member per camper** (not confirmed with the camp). Validation warns when an activity's staff and camper counts differ by more than one (`MAX_STAFFING_IMBALANCE` in `validation/constants.ts`), and `generateBundleSchedule.ts` aims for the same ratio. With fewer staff than campers, nearly every activity gets this warning. Ask the camp for their real target before changing it.
 
 ---
 
@@ -242,11 +258,18 @@ There is **no unit test framework wired up** (no Jest/Vitest config, no `.test.*
 
 ## 11. Known Issues, Risks & Missing Pieces
 
-1. **Unwired generators**: `useGenerateDaysOffSchedule`, `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates days-off assignments, night schedules or freeplays (creating a session only adds an empty days-off document). PDF export works without a freeplay (the freeplay column shows N/A).
+1. **Unwired generators**: `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates night schedules or freeplays. PDF export works without a freeplay (the freeplay column shows N/A).
 2. **Apps Script**: `apps-script/src` contains no script code (only the manifest and an empty `globals.d.ts`), and nothing in the app calls Apps Script. `tsc -p apps-script` fails on node_modules typings (the esbuild build is unaffected).
-3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section.
+3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section. This may change; see "Decisions that may change" in §9.
 4. **Dual date libraries** (`moment` and `dayjs`).
 5. **No unit test framework**; only the Firestore rules tests (`test/rules/`).
+6. **Bundle generation isn't optimal**: `generateBundleSchedule.ts` makes one pass with random tie-breaks, so results differ per run and can contain avoidable issues. What can be done:
+   - Only put swim and OCP chat in their allowed blocks (`NAV_SWIM_BLOCK_IDS`, `OCP_SWIM_BLOCK_IDS`, `OCP_CHAT_BLOCK_IDS`), or report the misplaced activity once. It currently uses any block that has the activity, which gives one error per camper.
+   - Spread campers evenly. Activities are filled to a maximum, so the last one can end up below the minimum of 4.
+   - Avoid no-no conflicts it could prevent. A camper is placed with someone on their no-no list when the other activities are full.
+   - Generate several schedules and keep the one with the fewest errors.
+
+   Many issues come from the section's setup instead: fewer admins than activities in a block, too many activities for the number of campers, or no alternate period off for program counselors.
 
 ---
 
