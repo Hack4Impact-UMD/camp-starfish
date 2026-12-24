@@ -30,6 +30,8 @@ import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import useBunkList from "@/hooks/bunks/useBunkList";
 import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import useSectionList from "@/hooks/sections/useSectionList";
+import { getPeopleNotInSession, removePeopleFromSchedule } from "@/features/scheduling/editing/removePeople";
+import { attendeeIds } from "@/types/sessions/sessionUtils";
 import { validateSectionSchedule } from "@/features/scheduling/validation/validateSectionSchedule";
 import { useSuspenseQueries } from "@tanstack/react-query";
 import moment from "moment";
@@ -162,6 +164,7 @@ function SectionPageContent(props: SectionPageContentProps) {
   // The draft is only used for editing and validation; non-admins can't read it and see the published copy in the grid instead
   const scheduleQuery = useSectionSchedule(session.id, section.id, canEdit);
   const attendeesQuery = useAttendeeList(session.id);
+  const sessionQuery = useSession(session.id);
   // Bunks, days off and the first bundle are only used to validate edits, which only ADMINs make
   const bunksQuery = useBunkList(session.id, {}, canEdit);
   const daysOffQuery = useDaysOffSchedule(session.id, canEdit);
@@ -197,6 +200,18 @@ function SectionPageContent(props: SectionPageContentProps) {
       isFirstBundleOfSession: firstBundle?.[0]?.id === section.id,
     });
   }, [schedule, attendees, bunks, daysOff, firstBundle, section]);
+  // Only once attendees are loaded, and never anyone the session itself still lists, so people aren't mistaken for
+  // removed ones when the attendee list is missing or incomplete (e.g. offline)
+  const peopleNotInSession = useMemo(
+    () =>
+      canEdit && schedule && attendees && attendeesQuery.isSuccess
+        ? getPeopleNotInSession(schedule, [
+            ...attendees.map((attendee) => attendee.attendeeId),
+            ...attendeeIds(session),
+          ])
+        : [],
+    [canEdit, schedule, attendees, attendeesQuery.isSuccess, session],
+  );
   const validationPending =
     !validation &&
     (attendeesQuery.isPending ||
@@ -204,11 +219,16 @@ function SectionPageContent(props: SectionPageContentProps) {
       daysOffQuery.isPending ||
       (section.type === "BUNDLE" && firstBundleQuery.isPending));
   const override = draft != null && overrideSchedule === draft.schedule;
+  const isSavingOrGenerating =
+    saveSectionScheduleMutation.isPending ||
+    generateSectionScheduleMutation.isPending;
   const latestSaveState = useRef({
     draft,
     validation,
     validationPending,
     override,
+    schedule,
+    isSavingOrGenerating,
   });
   useLayoutEffect(() => {
     latestSaveState.current = {
@@ -216,23 +236,61 @@ function SectionPageContent(props: SectionPageContentProps) {
       validation,
       validationPending,
       override,
+      schedule,
+      isSavingOrGenerating,
     };
-  }, [draft, validation, validationPending, override]);
+  }, [
+    draft,
+    validation,
+    validationPending,
+    override,
+    schedule,
+    isSavingOrGenerating,
+  ]);
 
   const handleScheduleChange = (
     next: SectionSchedule,
     previous: SectionSchedule,
   ) => {
-    if (
-      saveSectionScheduleMutation.isPending ||
-      generateSectionScheduleMutation.isPending
-    )
-      return;
+    if (isSavingOrGenerating) return;
     setDraft((current) => ({
       schedule: next,
       base: current?.base ?? previous,
       generated: current?.generated ?? false,
     }));
+  };
+
+  const handleRemovePeople = async () => {
+    if (!schedule || !attendees) return;
+    // The schedule can be newer than the loaded session, and list someone who was only just added to it
+    let latestSession: Session | undefined;
+    try {
+      latestSession = (await sessionQuery.refetch({ throwOnError: true })).data;
+    } catch {
+      // Handled below
+    }
+    if (!latestSession) {
+      notifications.error(
+        "Could not check who is in the session, so nobody was removed. Please try again.",
+      );
+      return;
+    }
+    const latest = latestSaveState.current;
+    if (latest.schedule !== schedule || latest.isSavingOrGenerating) {
+      notifications.error(
+        "The schedule changed in the meantime, so nobody was removed. Review it, then try again.",
+      );
+      return;
+    }
+    const peopleToRemove = getPeopleNotInSession(schedule, [
+      ...attendees.map((attendee) => attendee.attendeeId),
+      ...attendeeIds(latestSession),
+    ]);
+    if (peopleToRemove.length === 0) return;
+    handleScheduleChange(
+      removePeopleFromSchedule(schedule, peopleToRemove),
+      schedule,
+    );
   };
 
   useUnsavedChangesWarning(hasUnsavedChanges);
@@ -451,6 +509,27 @@ function SectionPageContent(props: SectionPageContentProps) {
         }
         readOnly={!canEdit}
       />
+      {schedule && peopleNotInSession.length > 0 && (
+        <Alert color="yellow" title="People no longer in this session">
+          <div className="flex flex-col items-start gap-sm">
+            <Text>
+              {`This schedule still lists people who aren't in the session: ${peopleNotInSession.map((id) => `#${id}`).join(", ")}. Removing them takes them out of its activities and periods off, and isn't saved until you press SAVE.`}
+            </Text>
+            <Button
+              color="green"
+              // A refetch may be about to add someone who just joined the session
+              disabled={
+                attendeesQuery.fetchStatus !== "idle" ||
+                sessionQuery.fetchStatus !== "idle" ||
+                isSavingOrGenerating
+              }
+              onClick={handleRemovePeople}
+            >
+              REMOVE FROM SCHEDULE
+            </Button>
+          </div>
+        </Alert>
+      )}
       {/* Requirements are only actionable for whoever edits the schedule */}
       {canEdit &&
         (validation ? (

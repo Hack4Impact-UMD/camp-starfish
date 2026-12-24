@@ -35,14 +35,14 @@ export const AdditionalCamperDataSchema = z.record(
   z.coerce.number().min(1),
   z.object({
     ageGroup: z.enum(AGE_GROUPS),
-    bunk: z.number().min(1),
+    bunk: z.number().int().min(1),
   }),
 );
 
 export const AdditionalStaffDataSchema = z.record(
   z.coerce.number().min(1),
   z.object({
-    bunk: z.number().min(1),
+    bunk: z.number().int().min(1),
     isLeadBunkCounselor: z.boolean(),
   }),
 );

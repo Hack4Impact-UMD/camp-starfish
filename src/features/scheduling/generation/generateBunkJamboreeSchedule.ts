@@ -13,6 +13,7 @@ import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToBunkAssignments, getYesYesListGroups } from "./schedulingUtils";
 import { toRecord } from "@/utils/data/toRecord";
 import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
+import { isEmptyBunk } from "@/types/sessions/sessionUtils";
 import { dayOffsDuringSection } from "@/features/scheduling/validation/validationUtils";
 
 interface GenerateBunkJamboreeScheduleRequest {
@@ -75,7 +76,7 @@ export function generateBunkJamboreeSchedule(req: GenerateBunkJamboreeScheduleRe
   const bunksByBunkNum = toRecord(bunks, bunks => bunks.bunkNum);
   for (const [blockId, block] of objectEntries(newSchedule.blocks)) {
     if (Object.keys(block.activities).length === 0) continue;
-    const shuffledBunks = shuffle(bunks)
+    const shuffledBunks = shuffle(bunks.filter((bunk) => !isEmptyBunk(bunk)));
     const maxBunksPerActivity = Math.ceil(shuffledBunks.length / Object.values(block.activities).length);
 
     for (const bunk of shuffledBunks) {
