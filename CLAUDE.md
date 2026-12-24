@@ -86,8 +86,8 @@ camp-starfish/
 |---|---|---|
 | `/` | Login, or `CounselorHomePage` | everyone / ADMIN, STAFF |
 | `/people` | People directory + CSV import (`UploadPeopleCsvModal`) | ADMIN |
-| `/sessions` | Session list (`SessionsPage`, infinite scroll) | ADMIN, STAFF (their sessions) |
-| `/sessions/[sessionId]` | Session calendar of sections + directory block | ADMIN, STAFF |
+| `/sessions` | Session list (`SessionsPage`, infinite scroll); ADMINs can create sessions, and edit or delete them in edit mode | ADMIN, STAFF (their sessions) |
+| `/sessions/[sessionId]` | Session calendar of sections + directory block; ADMINs can create, edit and delete sections (including COMMON ones) from the calendar | ADMIN, STAFF |
 | `/sessions/[sessionId]/directory` | Attendee directory table | ADMIN, STAFF |
 | `/sessions/[sessionId]/[sectionId]` | `SectionPage`: activity grid, generate/save/publish, validation, PDF export | ADMIN edits, STAFF view published copy |
 | `/sessions/[sessionId]/[sectionId]/preferences` | `PreferencesPage`: enter/edit activity preference ranks per camper (per bunk for bunk jamboree), CSV template + import, printable blank form (PDF); not for COMMON sections | ADMIN |

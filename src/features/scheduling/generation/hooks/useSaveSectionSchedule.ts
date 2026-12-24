@@ -69,6 +69,8 @@ async function overwriteSectionSchedule(sectionSchedule: SectionSchedule, baseli
   if (baseline) {
     await runTransaction(db, async (transaction) => {
       const current = await getSectionScheduleDoc(sessionId, sectionId, transaction);
+      // Replacing a schedule of another type would leave the section with one that doesn't match its type
+      if (current.type !== sectionSchedule.type) throw new ScheduleConflictError();
       if (!isSameSectionSchedule(current, baseline)) throw new ScheduleChangedError(current);
       await setSectionScheduleDoc(sessionId, sectionId, docToSave, transaction);
     });
