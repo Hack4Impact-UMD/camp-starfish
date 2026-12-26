@@ -6,7 +6,7 @@ interface UseActivityPreferencesRequest {
   sectionId: string;
 }
 
-export function getUseActivityPreferencesOptions(req: UseActivityPreferencesRequest) {
+export function activityPreferencesQueryOptions(req: UseActivityPreferencesRequest) {
   const { sessionId, sectionId } = req;
   return queryOptions({
     queryKey: ['sessions', sessionId, 'sections', sectionId, 'activityPreferences'],
@@ -15,5 +15,5 @@ export function getUseActivityPreferencesOptions(req: UseActivityPreferencesRequ
 }
 
 export default function useActivityPreferences(req: UseActivityPreferencesRequest) {
-  return useQuery(getUseActivityPreferencesOptions(req));
+  return useQuery(activityPreferencesQueryOptions(req));
 }
