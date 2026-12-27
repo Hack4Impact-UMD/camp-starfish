@@ -37,7 +37,7 @@ export const AdditionalCamperDataSchema = z.record(
   z.coerce.number().min(1),
   z.object({
     ageGroup: z.enum(AGE_GROUPS),
-    bunkId: UUIDV4Schema.nullable(),
+    bunkId: UUIDV4Schema,
   }),
 );
 
