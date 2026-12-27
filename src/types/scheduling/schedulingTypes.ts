@@ -44,7 +44,10 @@ interface BaseActivity {
   name: string;
   description: string;
 }
-export type JamboreeActivity = BaseActivity;
+export interface JamboreeActivity extends BaseActivity {
+  programAreaId?: never;
+  ageGroup?: never;
+};
 export interface BundleActivity extends BaseActivity {
   programAreaId: string;
   ageGroup: AgeGroup;
