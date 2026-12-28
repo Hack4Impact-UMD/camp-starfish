@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Info, parse } from "csv-parse/sync";
 import { ParsedCounselorCsvData } from "./types";
 import { z } from "zod";
+import { EmailSchema } from "@/hooks/people/types";
 
 interface ParseCounselorCsvRequest {
   csvFile: File;
@@ -23,7 +24,7 @@ const CounselorCsvRecordSchema = z.object({
   "First Name": z.string().min(1),
   "Last Name": z.string().min(1),
   PersonID: z.preprocess(value => value === "" ? NaN : value, z.coerce.number()),
-  "Login/Email": z.string().email(),
+  "Login/Email": EmailSchema,
 })
 type ParsedCounselorCsvRecord = z.infer<typeof CounselorCsvRecordSchema>;
 
@@ -60,7 +61,7 @@ export async function parseCounselorCsv(req: ParseCounselorCsvRequest): Promise<
         firstName: record["First Name"],
         lastName: record["Last Name"]
       },
-      email: record["Login/Email"]
+      email: parsedRecord["Login/Email"]
     }
   });
 }

@@ -4,6 +4,7 @@ import ActionIconThemeExtension from "./components/ActionIconThemeExtension";
 import AnchorThemeExtension from "./components/AnchorThemeExtension";
 import ButtonThemeExtension from "./components/ButtonThemeExtension";
 import CardThemeExtension from "./components/CardThemeExtension";
+import DateInputThemeExtension from "./components/DateInputThemeExtension";
 import DatePickerInputThemeExtension from "./components/DatePickerInputThemeExtension";
 import DatePickerThemeExtension from "./components/DatePickerThemeExtension";
 import DropzoneThemeExtension from "./components/DropzoneThemeExtension";
@@ -30,6 +31,7 @@ const theme: MantineThemeOverride = {
     Anchor: AnchorThemeExtension,
     Button: ButtonThemeExtension,
     Card: CardThemeExtension,
+    DateInput: DateInputThemeExtension,
     DatePickerInput: DatePickerInputThemeExtension,
     DatePicker: DatePickerThemeExtension,
     Dropzone: DropzoneThemeExtension,
