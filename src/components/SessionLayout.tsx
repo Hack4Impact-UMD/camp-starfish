@@ -2,7 +2,7 @@ import { Session } from "@/types/sessions/sessionTypes";
 import { Flex, Title, Text, Tabs, Anchor } from "@mantine/core";
 import moment from "moment";
 import PageContainer from "@/components/PageContainer";
-import { MdBeachAccess, MdCalendarMonth, MdPeople } from "react-icons/md";
+import { MdBeachAccess, MdCalendarMonth, MdNightsStay, MdPeople } from "react-icons/md";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/features/auth/useAuth";
 
@@ -73,6 +73,15 @@ export default function SessionLayout(props: SessionLayoutProps) {
               Days Off
             </Tabs.Tab>
           )}
+          <Tabs.Tab
+            value="night-schedules"
+            leftSection={<MdNightsStay size={20} />}
+            renderRoot={(props) => (
+              <Anchor href={sessionTabLink("night-schedules")} {...props} />
+            )}
+          >
+            Night Schedules
+          </Tabs.Tab>
         </Tabs.List>
       </Tabs>
       <div className="flex flex-row w-full gap-lg">{children}</div>

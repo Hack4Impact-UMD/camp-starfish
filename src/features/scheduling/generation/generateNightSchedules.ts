@@ -1,3 +1,4 @@
+import { getSessionDays } from "@/features/scheduling/generation/generateDaysOffSchedule";
 import { MIN_COUNSELORS_ON_DUTY, MIN_NIGHT_BUNK_DUTY } from "@/features/scheduling/validation/constants";
 import { ScheduleIssue } from "@/features/scheduling/validation/scheduleIssues";
 import { validateNightSchedule, ValidateNightScheduleInput } from "@/features/scheduling/validation/validateNightSchedule";
@@ -13,35 +14,55 @@ import { isEmptyBunk } from "@/types/sessions/sessionUtils";
 import shuffle from "@/utils/data/shuffle";
 import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { StrictExtract } from "@/utils/types/typeUtils";
+import { formatCalendarDay } from "@/utils/timeUtils";
 import { useMutation } from "@tanstack/react-query";
+import { Moment } from "moment";
 
-interface UseGenerateNightSchedulesRequest {
+interface UseGenerateNightSchedulesRequest extends Pick<GenerateNightSchedulesRequest, "night" | "otherNightSchedules"> {
   sessionId: string;
 }
 
 export function useGenerateNightSchedules() {
   return useMutation({
     mutationFn: async (req: UseGenerateNightSchedulesRequest, { client }) => {
-      const { sessionId } = req;
-      const session = await client.ensureQueryData(sessionQueryOptions(sessionId));
-      const daysOffSchedule = await client.ensureQueryData(getUseDaysOffScheduleOptions(sessionId));
-      const bunks = (await client.ensureInfiniteQueryData(getUseBunkListOptions(sessionId, {}))).pages.flatMap(page => page.docs);
-      const attendees = (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs);
+      const { sessionId, night, otherNightSchedules } = req;
+
+      // Always refetch: who is off, in the session or in each bunk may have changed since it was cached
+      const [session, daysOffSchedule, bunkPages, attendeePages] = await Promise.all([
+        client.fetchQuery({ ...sessionQueryOptions(sessionId), staleTime: 0 }),
+        client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
+        client.fetchInfiniteQuery({ ...getUseBunkListOptions(sessionId), staleTime: 0 }),
+        client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 }),
+      ]);
 
       return generateNightSchedules({
         session,
         daysOffSchedule,
-        bunks,
-        attendees
+        bunks: bunkPages.pages.flatMap(page => page.docs),
+        attendees: attendeePages.pages.flatMap(page => page.docs),
+        night,
+        otherNightSchedules
       })
     }
   })
 }
 
-// TODO: handle days when counselors are "ALL ON"
+/** The session's nights: every day except the last. */
+export function getSessionNights(session: Pick<Session, "startDate" | "endDate">): Moment[] {
+  return getSessionDays(session).slice(0, -1);
+}
+
+// TODO: days when counselors are "ALL ON" get the same schedule as any other night, since nothing in the project defines
+// the term. To confirm with the camp: which days are "ALL ON" and how they're chosen, whether anyone can
+// have those days off, and who is counselor on duty, night bunk duty and rover on them. Generation and validateNightSchedule
+// both need the answer, or validation will report what generation does on those nights.
 
 interface GenerateNightSchedulesRequest extends Omit<ValidateNightScheduleInput, "nightSchedule"> {
   session: Session;
+  /** The only night to generate. All of the session's nights are generated if omitted. */
+  night?: Moment;
+  /** The schedules of nights that aren't generated, so the duties on them count when balancing who does what. */
+  otherNightSchedules?: NightSchedule[];
 }
 
 interface GenerateNightSchedulesResult {
@@ -51,20 +72,21 @@ interface GenerateNightSchedulesResult {
 }
 
 export default function generateNightSchedules(req: GenerateNightSchedulesRequest): GenerateNightSchedulesResult {
-  const { session, daysOffSchedule, bunks, attendees } = req;
+  const { session, daysOffSchedule, bunks, attendees, night, otherNightSchedules = [] } = req;
+  const nights = getSessionNights(session).filter(date => !night || date.isSame(night, "day"));
   const adminIds = attendees.filter(isAdminAttendee).map(admin => admin.attendeeId);
 
   const nightSchedulesByDate: { [date: string]: NightSchedule; } = {};
-  for (let currDate = session.startDate.clone(); currDate.isBefore(session.endDate, "day"); currDate = currDate.add(1, 'day')) {
-    nightSchedulesByDate[currDate.format("YYYY-MM-DD")] = {
+  for (const date of nights) {
+    nightSchedulesByDate[formatCalendarDay(date)] = {
       sessionId: session.id,
-      date: currDate.clone(),
+      date,
       bunks: {}
     };
   }
   for (const bunk of bunks) {
     if (isEmptyBunk(bunk)) continue;
-    const bunkSchedules = generateNightSchedulesForBunk(bunk, daysOffSchedule, session);
+    const bunkSchedules = generateNightSchedulesForBunk(bunk, daysOffSchedule, nights, otherNightSchedules);
     for (const dateStr in bunkSchedules) {
       nightSchedulesByDate[dateStr].bunks[bunk.bunkNum] = bunkSchedules[dateStr];
     }
@@ -111,17 +133,19 @@ export default function generateNightSchedules(req: GenerateNightSchedulesReques
 }
 
 
-function generateNightSchedulesForBunk(bunk: Bunk, daysOffSchedule: DaysOffSchedule, session: Session): { [date: string]: Record<NightSchedulePosition, number[]>; } {
+function generateNightSchedulesForBunk(bunk: Bunk, daysOffSchedule: DaysOffSchedule, nights: Moment[], otherNightSchedules: NightSchedule[]): { [date: string]: Record<NightSchedulePosition, number[]>; } {
   const positionCounts: { [counselorId: number]: Record<StrictExtract<NightSchedulePosition, "COUNSELOR-ON-DUTY" | "NIGHT-BUNK-DUTY">, number>; } = {};
+  // Counts duties in any bunk, since rovers fill in for other bunks
+  const otherAssignments = otherNightSchedules.flatMap(nightSchedule => Object.values(nightSchedule.bunks));
   for (const counselorId of bunk.counselorIds) {
     positionCounts[counselorId] = {
-      "COUNSELOR-ON-DUTY": 0,
-      "NIGHT-BUNK-DUTY": 0
+      "COUNSELOR-ON-DUTY": otherAssignments.filter(assignments => assignments["COUNSELOR-ON-DUTY"].includes(counselorId)).length,
+      "NIGHT-BUNK-DUTY": otherAssignments.filter(assignments => assignments["NIGHT-BUNK-DUTY"].includes(counselorId)).length
     };
   }
 
   const assignments: ReturnType<typeof generateNightSchedulesForBunk> = {};
-  for (let currDate = session.startDate.clone(); currDate.isBefore(session.endDate, "day"); currDate = currDate.clone().add(1, 'day')) {
+  for (const currDate of nights) {
     const counselorsWithDayOff: number[] = [];
     const counselorsWithTomorrowOff: number[] = [];
 
@@ -169,7 +193,7 @@ function generateNightSchedulesForBunk(bunk: Bunk, daysOffSchedule: DaysOffSched
     const remainingCounselorIds = bunk.counselorIds.filter(counselorId => !counselorsWithDayOff.includes(counselorId) && !isAssigned(dayAssignments, counselorId));
     dayAssignments["ROVER"] = remainingCounselorIds;
 
-    assignments[currDate.format("YYYY-MM-DD")] = dayAssignments;
+    assignments[formatCalendarDay(currDate)] = dayAssignments;
   }
   return assignments;
 }
