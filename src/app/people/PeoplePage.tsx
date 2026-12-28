@@ -12,7 +12,6 @@ import {
   SortingState,
 } from "@tanstack/react-table";
 import {
-  Box,
   Button,
   Group,
   Paper,
@@ -26,15 +25,9 @@ import {
   Badge,
   ActionIcon,
   Flex,
-  UnstyledButton,
   Tooltip,
 } from "@mantine/core";
-import {
-  MdSearch,
-  MdChevronLeft,
-  MdChevronRight,
-  MdUploadFile,
-} from "react-icons/md";
+import { MdSearch, MdUploadFile } from "react-icons/md";
 import { Person, Role } from "@/types/people/personTypes";
 import { ALL_ROLES } from "@/types/people/personUtils";
 import { toNormalCase } from "@/utils/stringUtils";
@@ -43,6 +36,7 @@ import LoadingPage from "../loading";
 import ErrorPage from "../error";
 import openUploadPeopleCsvModal from "@/components/UploadPeopleCsvModal/UploadPeopleCsvModal";
 import PageContainer from "@/components/PageContainer";
+import TablePagination from "@/components/TablePagination";
 
 const ROLE_COLORS: Record<Role, string> = {
   ADMIN: "error",
@@ -129,11 +123,6 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
-
-  const totalRows = table.getFilteredRowModel().rows.length;
-  const { pageIndex, pageSize } = table.getState().pagination;
-  const start = totalRows === 0 ? 0 : pageIndex * pageSize + 1;
-  const end = Math.min((pageIndex + 1) * pageSize, totalRows);
 
   const sortValue = sorting[0]?.id ?? "";
   const hasFilters = !!globalFilter || !!roleFilter;
@@ -265,44 +254,7 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
           </Table>
         </ScrollArea>
 
-        {/* Pagination */}
-        <Flex
-          align="center"
-          justify="space-between"
-          mt="lg"
-          gap="sm"
-          wrap="wrap"
-        >
-          <Box w={180} visibleFrom="sm" />
-          <Group gap="md" justify="center">
-            <UnstyledButton
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
-              className="flex items-center gap-1 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <MdChevronLeft size={18} />
-              Previous
-            </UnstyledButton>
-            <Box className="rounded-md border bg-gray-3" px="sm" py={4}>
-              <Text size="sm" fw={600}>
-                {pageIndex + 1}
-              </Text>
-            </Box>
-            <UnstyledButton
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
-              className="flex items-center gap-1 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Next
-              <MdChevronRight size={18} />
-            </UnstyledButton>
-          </Group>
-          <Text size="sm" c="dimmed" w={180} ta="right">
-            {totalRows === 0
-              ? "No entries"
-              : `Showing ${start}–${end} out of ${totalRows} entries`}
-          </Text>
-        </Flex>
+        <TablePagination table={table} />
       </Paper>
     </PageContainer>
   );
