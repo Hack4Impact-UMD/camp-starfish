@@ -117,6 +117,7 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
   const { personId, name, gender, dateOfBirth, email, role } = result.data;
 
   let removedAdminClaims = false;
+  let deletedAccount = false;
   try {
     await adminDb.runTransaction(async (transaction) => {
       const person = await getPersonDocIfExists(personId, transaction);
@@ -137,6 +138,10 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
       const isNewEmail = !!email && !isSameEmail(email, person.email);
       const isNewRole = !!role && role !== person.role;
       const authUid = await getAuthUid(person);
+      if (authUid === callerUid && person.role !== "ADMIN") {
+        // syncCustomClaims would make their account match the document
+        throw new HttpsError("failed-precondition", "Your own record says you're staff, so saving it would remove your admin access. Ask another admin to change your role first.");
+      }
 
       if (isNewEmail || isNewRole) {
         if (personId === callerId || authUid === callerUid) {
@@ -145,9 +150,10 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
         if (isAdmin(person) && person.isSuperAdmin) {
           throw new HttpsError("failed-precondition", "The email and role of a super admin can't be changed.");
         }
-        // Checked again in the transaction, in case the caller is being demoted at the same time
-        const caller = await getPersonDocIfExists(callerId, transaction);
-        if (caller?.role !== "ADMIN") throw new HttpsError("permission-denied", "Only admins can change emails and roles.");
+        // Checked again in the transaction, in case the caller is being demoted at the same time. Older admin accounts have no
+        // campminderId or document to check.
+        const caller = typeof callerId === "number" ? await getPersonDocIfExists(callerId, transaction) : undefined;
+        if (caller && caller.role !== "ADMIN") throw new HttpsError("permission-denied", "Only admins can change emails and roles.");
       }
       if (isNewEmail && (await listCounselorDocsByEmail(email, transaction)).length > 0) {
         throw new HttpsError("already-exists", "Another person already uses this email.");
@@ -159,6 +165,7 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
 
       if (authUid && isNewEmail) {
         await deleteAuthAccount(authUid);
+        deletedAccount = true;
       } else if (authUid && isDemotion) {
         removedAdminClaims = true;
         await adminAuth.setCustomUserClaims(authUid, { role: "STAFF", campminderId: personId } satisfies CustomClaims);
@@ -185,6 +192,9 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
     // The document wasn't changed, e.g. because the caller was demoted meanwhile, so give back the access it says they have.
     // If this fails too, saving again repairs it.
     if (removedAdminClaims) await syncCustomClaims(personId).catch(() => undefined);
+    if (deletedAccount) {
+      throw new HttpsError("aborted", "This person can't sign in at the moment, because the changes were only partly saved. Save again to finish.");
+    }
     throw error;
   }
 
