@@ -427,6 +427,16 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
           )}
         </div>
       )}
+      {/* Next to SAVE, since the requirements below the table can be a long list */}
+      {hasInvalidChanges && (
+        <Checkbox
+          label="Override requirements and allow saving"
+          checked={isOverridden}
+          onChange={(event) =>
+            setOverriddenDraft(event.currentTarget.checked ? draft : null)
+          }
+        />
+      )}
       {schedules.length === 0 && nights.length > 0 && (
         <Alert color="blue" title="No nights scheduled yet">
           {canEdit
@@ -456,23 +466,6 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
           </Button>
         </Alert>
       )}
-      {nights.length > 0 && (
-        <NightScheduleTable
-          nights={nights}
-          attendees={attendees}
-          bunks={bunks}
-          daysOffSchedule={daysOffSchedule}
-          editing={
-            canEdit
-              ? {
-                  disabled: isBusy,
-                  onEditDuty: handleEditDuty,
-                  onGenerateNight: handleGenerate,
-                }
-              : undefined
-          }
-        />
-      )}
       {canEdit && peopleNotInSession.length > 0 && (
         <Alert color="yellow" title="People no longer in this session">
           <div className="flex flex-col items-start gap-sm">
@@ -490,6 +483,23 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
             </Button>
           </div>
         </Alert>
+      )}
+      {nights.length > 0 && (
+        <NightScheduleTable
+          nights={nights}
+          attendees={attendees}
+          bunks={bunks}
+          daysOffSchedule={daysOffSchedule}
+          editing={
+            canEdit
+              ? {
+                  disabled: isBusy,
+                  onEditDuty: handleEditDuty,
+                  onGenerateNight: handleGenerate,
+                }
+              : undefined
+          }
+        />
       )}
       {validations.length > 0 && (
         <Alert
@@ -511,15 +521,6 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
             </ul>
           )}
         </Alert>
-      )}
-      {hasInvalidChanges && (
-        <Checkbox
-          label="Override requirements and allow saving"
-          checked={isOverridden}
-          onChange={(event) =>
-            setOverriddenDraft(event.currentTarget.checked ? draft : null)
-          }
-        />
       )}
     </div>
   );
