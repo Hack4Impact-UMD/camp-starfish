@@ -86,7 +86,7 @@ camp-starfish/
 |---|---|---|
 | `/` | Login, or `CounselorHomePage` | everyone / ADMIN, STAFF |
 | `/program-areas` | `ProgramAreasPage`: create, edit, delete and restore program areas; create, edit and delete freeplay posts | ADMIN |
-| `/people` | People directory + CSV import (`UploadPeopleCsvModal`) | ADMIN |
+| `/people` | People directory: edit, change role, delete, CSV import (`UploadPeopleCsvModal`) | ADMIN |
 | `/sessions` | Session list (`SessionsPage`, infinite scroll); ADMINs can create sessions, and edit or delete them in edit mode | ADMIN, STAFF (their sessions) |
 | `/sessions/[sessionId]` | Session calendar of sections + directory block; ADMINs can create, edit and delete sections (including COMMON ones) from the calendar | ADMIN, STAFF |
 | `/sessions/[sessionId]/directory` | Attendee directory table | ADMIN, STAFF |
@@ -99,7 +99,7 @@ camp-starfish/
 - `src/data/firestore/` — all Firestore access, one module per collection, built on `firestoreClientOperations.ts`. `types/documents.ts` (Firestore shapes), `types/collections.ts` (collection names), `types/queries.ts`.
 - `src/hooks/` — TanStack Query wrappers per resource (`use<Verb><Resource>`); list hooks are infinite queries flattened with `flattenFirestoreInfiniteData`.
 - `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves), `publishing/`, `blockManagement/`, `activityManagement/`, `preferences/` (rank entry, CSV template and import), `exporting/` (PDF).
-- `src/features/personManagement/` — CSV parsing and the processing callables.
+- `src/features/personManagement/` — CSV parsing, the processing callables, and the edit form and row actions for `/people`.
 - `src/features/programAreas/`, `src/features/posts/` — sections, modals and form schemas for `/program-areas`; `requiredProgramAreas.ts` lists the areas bundle generation needs, which can't be deleted.
 - `src/components/` — shared UI (ActivityGrid, SectionPage, NightScheduleTable, modals, ...).
 - `src/types/` — domain types (`people/`, `sessions/`, `scheduling/`).
@@ -110,9 +110,10 @@ camp-starfish/
 ## 5. `functions/src/` — Cloud Functions Detail
 
 `index.ts` exports:
-- **`checkAllowlist`** (`beforeUserCreated`): only accepts Google and Microsoft sign-ins, looks up the email in `people`, rejects campers, unknown emails and already-linked people, stores the `uid`, and sets `role` / `campminderId` (/ `isSuperAdmin`) claims.
-- **`deletePerson`** (callable, ADMIN): deletes the person doc and their Auth account; refuses super admins and the caller.
-- **`processCamperCsv` / `processCounselorCsv`** (callable, ADMIN): Zod-validated; create people that don't exist yet.
+- **`checkAllowlist`** (`beforeUserCreated`): only accepts Google and Microsoft sign-ins, looks up the email in `people` (ignoring case), rejects campers, unknown emails and already-linked people, stores the `uid`, and sets `role` / `campminderId` (/ `isSuperAdmin`) claims.
+- **`updatePerson`** (callable, ADMIN): edits a person and changes counselors between STAFF and ADMIN, keeping the claims of their Auth account in sync; a new email deletes the old account, so they sign in again with the new one. Refuses email and role changes for super admins and the caller. Sessions keep the attendee snapshot (including the role they're scheduled with), but a demoted ADMIN moves to `attendeeIds.staff` so they can still open their sessions.
+- **`deletePerson`** (callable, ADMIN): deletes the Auth account, removes the person from every session (like `removeAttendee`), then deletes the person doc, so a delete that fails partway can be repeated; refuses super admins and the caller.
+- **`processCamperCsv` / `processCounselorCsv`** (callable, ADMIN): Zod-validated; create people that don't exist yet and return the IDs that were skipped.
 - **`onPersonCreated` / `onPersonUpdated` / `onPersonDeleted`**: keep the paged `personDirectory` collection in sync (pages are capped by entry count).
 - **`createAttendees`** (callable, ADMIN): adds people to a session; creates attendee docs, updates bunk docs, session attendee IDs, activity preferences and the days-off schedule in one transaction.
 - **`removeAttendee`** (callable, ADMIN): removes a person from a session; deletes their attendee doc and days off, and takes them out of bunk docs, session attendee IDs and camper activity preferences in one transaction. Schedules aren't rewritten: `SectionPage` warns ADMINs about people no longer in the session and offers REMOVE FROM SCHEDULE (then save and publish again).
@@ -149,7 +150,7 @@ When adding new UI:
 
 ## 8. Authentication & Authorization
 
-- Firebase Auth (Google / Microsoft popups) with custom claims `role` and `campminderId` (person ID), set by `checkAllowlist`.
+- Firebase Auth (Google / Microsoft popups) with custom claims `role`, `campminderId` (person ID) and, for ADMINs, `isSuperAdmin`, set by `checkAllowlist` and updated by `updatePerson`. New claims only reach a signed-in user when their token refreshes (up to an hour). Emails are written lowercase (`EmailSchema`); older documents may have mixed case.
 - Client guard: `src/features/auth/RequireAuth.tsx`; pages also hide editing controls for non-ADMINs.
 - Server guard: `firestore.rules`. ADMINs read/write sessions and everything under them; STAFF can read sessions they attend (`attendeeIds.staff`) and only the **published** schedule copy (`publishedSchedule`), never the working `schedule` or `activityPreferences`. `people` and `personDirectory` are readable by ADMINs only, and only Cloud Functions write them. `programAreas` and `posts` are readable by STAFF and ADMINs, writable by ADMINs only. Rules tests: `npm run test:rules`.
 - `storage.rules` denies all access (Storage isn't used).
