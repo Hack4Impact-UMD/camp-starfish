@@ -44,7 +44,8 @@ interface NightScheduleTableProps {
       bunkNum: number,
       duty: NightDuty,
     ) => void;
-    onGenerateNight: (date: Moment) => void;
+    /** Leave out to hide the buttons that generate one night. */
+    onGenerateNight?: (date: Moment) => void;
   };
 }
 
@@ -129,14 +130,14 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
                   {isUnsaved && (
                     <Text className="text-xs italic text-warning">Unsaved</Text>
                   )}
-                  {editing && (
+                  {editing?.onGenerateNight && (
                     <Button
                       size="compact-xs"
                       variant="outline"
                       color="green"
                       aria-label={`Generate the night of ${date.format("dddd, MMMM D")}`}
                       disabled={editing.disabled}
-                      onClick={() => editing.onGenerateNight(date)}
+                      onClick={() => editing.onGenerateNight?.(date)}
                     >
                       Generate
                     </Button>

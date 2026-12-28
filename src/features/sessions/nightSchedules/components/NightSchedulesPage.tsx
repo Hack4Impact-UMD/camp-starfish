@@ -449,7 +449,7 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
             onClick={() => handleGenerate()}
             loading={generateMutation.isPending}
             disabled={
-              saveMutation.isPending || !hasActiveBunks || nights.length === 0
+              isBusy || !hasActiveBunks || nights.length === 0
             }
           >
             GENERATE ALL
@@ -461,7 +461,7 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
             disabled={
               changes.length === 0 ||
               (hasInvalidChanges && !isOverridden) ||
-              generateMutation.isPending
+              isBusy
             }
           >
             SAVE
@@ -543,7 +543,8 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
               ? {
                   disabled: isBusy,
                   onEditDuty: handleEditDuty,
-                  onGenerateNight: handleGenerate,
+                  // Without anyone in a bunk, the generated night would be empty
+                  onGenerateNight: hasActiveBunks ? handleGenerate : undefined,
                 }
               : undefined
           }

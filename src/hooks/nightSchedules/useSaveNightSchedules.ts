@@ -83,7 +83,10 @@ async function saveNightSchedules(req: SaveNightSchedulesRequest): Promise<void>
   });
 }
 
-/** Shows what's now known to be saved for these nights right away, then refetches. */
+/**
+ * Shows what's now known to be saved for these nights right away, then refetches everything in the session, so people who
+ * were removed from it or given the day off meanwhile are noticed.
+ */
 async function updateCachedNightSchedules(client: QueryClient, sessionId: string, nights: { date: Moment; saved: NightSchedule | null | undefined }[]) {
   const { queryKey } = nightScheduleListQueryOptions(sessionId);
   await client.cancelQueries({ queryKey });
@@ -91,7 +94,7 @@ async function updateCachedNightSchedules(client: QueryClient, sessionId: string
     ...cached.filter(({ date }) => !nights.some(night => night.date.isSame(date, "day"))),
     ...nights.flatMap(({ saved }) => saved ?? [])
   ].sort((a, b) => a.date.diff(b.date)));
-  void client.invalidateQueries({ queryKey: ["sessions", sessionId, "nightSchedules"] });
+  void client.invalidateQueries({ queryKey: ["sessions", sessionId] });
 }
 
 export default function useSaveNightSchedules() {
