@@ -5,14 +5,8 @@ import { batchGetPersonDocs, createPersonDoc } from "../data/firestore/people";
 import { Timestamp } from "firebase-admin/firestore";
 import moment from "moment";
 import { z } from "zod";
+import { EmailSchema, GenderSchema, NameSchema, ProcessPeopleCsvResponse } from "@/hooks/people/types";
 
-const NameSchema = z.object({
-  firstName: z.string().min(1),
-  preferredName: z.string().optional(),
-  middleName: z.string().optional(),
-  lastName: z.string().min(1),
-});
-const GenderSchema = z.enum(["Male", "Female", "Other"]);
 const DateOfBirthSchema = z.string().refine(value => moment(value).isValid(), "Invalid date of birth");
 
 const ProcessCamperCsvRequestSchema = z.object({
@@ -28,7 +22,7 @@ const ProcessCounselorCsvRequestSchema = z.object({
   counselors: z.array(z.object({
     id: z.number().int().positive(),
     name: NameSchema,
-    email: z.string().email(),
+    email: EmailSchema,
     role: z.enum(["STAFF", "ADMIN"]),
     gender: GenderSchema,
     dateOfBirth: DateOfBirthSchema,
@@ -56,7 +50,7 @@ function uniqueById<T extends { id: number }>(rows: T[]): T[] {
   return rows.filter(row => !seen.has(row.id) && !!seen.add(row.id));
 }
 
-export const processCamperCsv = onCall(async (req) => {
+export const processCamperCsv = onCall(async (req): Promise<ProcessPeopleCsvResponse> => {
   const role: Role | undefined = req.auth?.token.role;
   if (!role || role !== "ADMIN") {
     throw new HttpsError("permission-denied", "You do not have permission to create new people.");
@@ -64,7 +58,7 @@ export const processCamperCsv = onCall(async (req) => {
 
   const campers = uniqueById(parseRequest(req.data, ProcessCamperCsvRequestSchema).campers);
 
-  await adminDb.runTransaction(async (transaction) => {
+  return await adminDb.runTransaction(async (transaction) => {
     const existingPeople = await batchGetPersonDocs(campers.map(camper => camper.id), transaction);
     const newCampers = campers.filter((camper) => existingPeople.every(person => person.id !== camper.id));
 
@@ -77,10 +71,11 @@ export const processCamperCsv = onCall(async (req) => {
         nonoListIds: [],
       }, transaction);
     }));
+    return { skippedIds: existingPeople.map(person => person.id) };
   });
 });
 
-export const processCounselorCsv = onCall(async (req) => {
+export const processCounselorCsv = onCall(async (req): Promise<ProcessPeopleCsvResponse> => {
   const role: Role | undefined = req.auth?.token.role;
   if (role !== "ADMIN") {
     throw new HttpsError("permission-denied", "You do not have permission to create new people.");
@@ -88,7 +83,7 @@ export const processCounselorCsv = onCall(async (req) => {
 
   const counselors = uniqueById(parseRequest(req.data, ProcessCounselorCsvRequestSchema).counselors);
 
-  await adminDb.runTransaction(async (transaction) => {
+  return await adminDb.runTransaction(async (transaction) => {
     const existingCounselors = await batchGetPersonDocs(counselors.map(counselor => counselor.id), transaction);
     const newCounselors = counselors.filter(counselor => !existingCounselors.some(person => person.id === counselor.id));
     await Promise.all(newCounselors.map(counselor => {
@@ -98,5 +93,6 @@ export const processCounselorCsv = onCall(async (req) => {
         ? createPersonDoc(id, { ...counselorDoc, role: "STAFF", dateOfBirth, nonoListIds: [], yesyesListIds: [] }, transaction)
         : createPersonDoc(id, { ...counselorDoc, role: "ADMIN", dateOfBirth, nonoListIds: [], yesyesListIds: [], isSuperAdmin: false }, transaction);
     }));
+    return { skippedIds: existingCounselors.map(person => person.id) };
   })
 });

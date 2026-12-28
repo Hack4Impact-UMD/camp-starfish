@@ -9,7 +9,7 @@ import { CreateAdminAttendeeRequest, CreateAttendeeRequest, CreateAttendeesReque
 import { batchGetActivityPreferencesDocsIfExist, updateActivityPreferencesDoc } from "../../data/firestore/activityPreferences";
 import { batchGetSectionScheduleDocsIfExist } from "../../data/firestore/sectionSchedules";
 import { ActivityPreferences, BundleSectionSchedule, BunkJamboreeSectionSchedule, SectionSchedule } from "@/types/scheduling/schedulingTypes";
-import { getSessionDoc, getSessionDocIfExists, updateSessionDoc } from "../../data/firestore/sessions";
+import { getSessionDoc, getSessionDocIfExists, listSessionDocs, updateSessionDoc } from "../../data/firestore/sessions";
 import { uniqueArray } from "@/utils/data/unique";
 import { Person } from "@/types/people/personTypes";
 import { getDaysOffScheduleDocIfExists, updateDaysOffScheduleDoc } from "../../data/firestore/daysOffSchedules";
@@ -292,7 +292,13 @@ export const removeAttendee = onCall(async (req) => {
   }
 
   const { sessionId, attendeeId } = requestValidationResult.data;
-  await adminDb.runTransaction(async (transaction) => {
+  const sessionExists = await removeAttendeeFromSession(sessionId, attendeeId);
+  if (!sessionExists) throw new HttpsError("not-found", "This session no longer exists.");
+});
+
+/** Does the work of removeAttendee, in one transaction. Returns false if the session doesn't exist. */
+async function removeAttendeeFromSession(sessionId: string, attendeeId: number): Promise<boolean> {
+  return await adminDb.runTransaction(async (transaction) => {
     const [session, attendee, bunksByNum, sectionData, daysOffSchedule] = await Promise.all([
       getSessionDocIfExists(sessionId, transaction),
       getAttendeeDocIfExists(attendeeId, sessionId, transaction),
@@ -300,7 +306,7 @@ export const removeAttendee = onCall(async (req) => {
       getSectionData(sessionId, transaction),
       getDaysOffScheduleDocIfExists(sessionId, transaction),
     ]);
-    if (!session) throw new HttpsError("not-found", "This session no longer exists.");
+    if (!session) return false;
 
     await Promise.all([
       attendee && deleteAttendeeDoc(attendeeId, sessionId, transaction),
@@ -317,8 +323,22 @@ export const removeAttendee = onCall(async (req) => {
         [`daysOffByCounselorId.${attendeeId}`]: FieldValue.delete(),
       }, transaction),
     ]);
+    return true;
   });
-});
+}
+
+const ATTENDEE_ID_FIELD_PATHS = ["attendeeIds.admins", "attendeeIds.staff", "attendeeIds.campers.NAV", "attendeeIds.campers.OCP"] as const;
+
+/**
+ * Removes a person from every session they attend, with one transaction per session. If one fails, the others still go
+ * through and calling this again only has the failed ones left.
+ */
+export async function removeAttendeeFromAllSessions(attendeeId: number): Promise<void> {
+  const sessions = (await Promise.all(ATTENDEE_ID_FIELD_PATHS.map(fieldPath => listSessionDocs({ where: [{ fieldPath, operation: "array-contains", value: attendeeId }] })))).flat();
+  const results = await Promise.allSettled(uniqueArray(sessions.map(session => session.id)).map(sessionId => removeAttendeeFromSession(sessionId, attendeeId)));
+  const failure = results.find(result => result.status === "rejected");
+  if (failure) throw failure.reason;
+}
 
 function isInBunk(bunk: BunkDoc, attendeeId: number): boolean {
   return bunk.leadCounselorId === attendeeId || bunk.counselorIds.includes(attendeeId) || bunk.camperIds.includes(attendeeId);
