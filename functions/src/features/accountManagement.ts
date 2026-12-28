@@ -154,14 +154,13 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
       if (isAdmin(person) && person.isSuperAdmin) {
         throw new HttpsError("failed-precondition", "The email and role of a super admin can't be changed.");
       }
+      // The caller's token can still say ADMIN for up to an hour after they were demoted. Without this, they could get their
+      // access back, by changing their own role through another account or by giving an admin an email they own.
+      const caller = await getPersonDocIfExists(callerId, transaction);
+      if (caller?.role !== "ADMIN") throw new HttpsError("permission-denied", "Only admins can change emails and roles.");
     }
     if (isNewEmail && (await listCounselorDocsByEmail(email, transaction)).length > 0) {
       throw new HttpsError("already-exists", "Another person already uses this email.");
-    }
-    if (isNewRole) {
-      // The caller's token can still say ADMIN for up to an hour after they were demoted
-      const caller = await getPersonDocIfExists(callerId, transaction);
-      if (caller?.role !== "ADMIN") throw new HttpsError("permission-denied", "Only admins can change roles.");
     }
     const isDemotion = isNewRole && role === "STAFF";
     const sessionsAttendedAsAdmin = isDemotion
