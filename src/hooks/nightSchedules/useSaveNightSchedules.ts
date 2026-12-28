@@ -2,10 +2,12 @@ import { db } from "@/config/firebase";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 import { createNightScheduleDoc, deleteNightScheduleDoc, getNightScheduleDoc } from "@/data/firestore/nightSchedules";
 import { getSessionDoc } from "@/data/firestore/sessions";
+import { getSessionNights } from "@/features/scheduling/generation/generateNightSchedules";
 import { nightScheduleListQueryOptions } from "@/hooks/nightSchedules/useNightScheduleList";
 import { NIGHT_SCHEDULE_POSITIONS } from "@/types/sessions/nightScheduleUtils";
 import { NightSchedule } from "@/types/sessions/sessionTypes";
 import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
+import { formatCalendarDay } from "@/utils/timeUtils";
 import { QueryClient, useMutation } from "@tanstack/react-query";
 import { runTransaction } from "firebase/firestore";
 import { Moment } from "moment";
@@ -35,6 +37,14 @@ export class NightSchedulesChangedError extends Error {
   }
 }
 
+/** Thrown when the session's dates no longer match the changes, so nothing was saved. */
+export class SessionDatesChangedError extends Error {
+  constructor() {
+    super("The session's dates have changed.");
+    this.name = "SessionDatesChangedError";
+  }
+}
+
 function hasSameAssignments(a: NightSchedule | undefined, b: NightSchedule | undefined): boolean {
   const assignments = (nightSchedule: NightSchedule | undefined) => objectEntriesWithNumberKeys(nightSchedule?.bunks ?? {})
     .flatMap(([bunkNum, bunk]) => NIGHT_SCHEDULE_POSITIONS.flatMap(position => bunk[position].map(id => `${bunkNum}:${position}:${id}`)))
@@ -49,7 +59,12 @@ async function saveNightSchedules(req: SaveNightSchedulesRequest): Promise<void>
 
   await runTransaction(db, async (transaction) => {
     // Fails if the session was deleted, so its night schedules aren't created again
-    await getSessionDoc(sessionId, transaction);
+    const session = await getSessionDoc(sessionId, transaction);
+    // Only nights in the session are saved, and only nights outside it are deleted. Session dates loaded earlier may be old.
+    const sessionNights = getSessionNights(session).map(formatCalendarDay);
+    if (changes.some(({ date, schedule }) => sessionNights.includes(formatCalendarDay(date)) !== (schedule !== null))) {
+      throw new SessionDatesChangedError();
+    }
     const currentChanges = await Promise.all(changes.map(async (change): Promise<NightScheduleChange> => {
       try {
         return { ...change, base: await getNightScheduleDoc(change.date, sessionId, transaction) };

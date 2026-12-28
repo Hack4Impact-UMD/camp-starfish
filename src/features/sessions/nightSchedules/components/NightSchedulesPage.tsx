@@ -24,6 +24,7 @@ import useNightScheduleList from "@/hooks/nightSchedules/useNightScheduleList";
 import useSaveNightSchedules, {
   NightScheduleChange,
   NightSchedulesChangedError,
+  SessionDatesChangedError,
 } from "@/hooks/nightSchedules/useSaveNightSchedules";
 import useSession from "@/hooks/sessions/useSession";
 import useUnsavedChangesWarning from "@/hooks/useUnsavedChangesWarning";
@@ -37,7 +38,7 @@ import {
 import { attendeeIds, isEmptyBunk } from "@/types/sessions/sessionUtils";
 import { toRecord } from "@/utils/data/toRecord";
 import { uniqueArray } from "@/utils/data/unique";
-import { formatCalendarDay } from "@/utils/timeUtils";
+import { formatCalendarDay, parseCalendarDay } from "@/utils/timeUtils";
 import { Alert, Button, Checkbox, Text } from "@mantine/core";
 import { Moment } from "moment";
 import { useMemo, useState } from "react";
@@ -138,9 +139,6 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
   const [draft, setDraft] = useState<NightSchedulesDraft>({});
   const [overriddenDraft, setOverriddenDraft] =
     useState<NightSchedulesDraft | null>(null);
-  const hasUnsavedChanges = Object.keys(draft).length > 0;
-  useUnsavedChangesWarning(hasUnsavedChanges);
-
   const savedByDate: Record<string, NightSchedule | undefined> = useMemo(
     () => toRecord(savedSchedules, ({ date }) => formatCalendarDay(date)),
     [savedSchedules],
@@ -148,13 +146,13 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
   const nights = useMemo(
     () =>
       getSessionNights(session).map((date) => {
-        const change = draft[formatCalendarDay(date)];
+        const dateKey = formatCalendarDay(date);
+        // Only nights outside the session can be removed, so a removal no longer counts once the night is back in it
+        const unsavedSchedule = draft[dateKey]?.schedule;
         return {
           date,
-          schedule: change
-            ? (change.schedule ?? undefined)
-            : savedByDate[formatCalendarDay(date)],
-          isUnsaved: change !== undefined,
+          schedule: unsavedSchedule ?? savedByDate[dateKey],
+          isUnsaved: !!unsavedSchedule,
         };
       }),
     [session, draft, savedByDate],
@@ -168,11 +166,26 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
     nights.some((night) => night.date.isSame(date, "day"));
   // The session's dates may have changed since its nights were saved or edited
   const changes = Object.values(draft).filter(
-    ({ date, schedule }) => !schedule || isSessionNight(date),
+    ({ date, schedule }) => isSessionNight(date) === (schedule !== null),
   );
-  const nightsOutsideSession = savedSchedules.filter(
-    ({ date }) => !isSessionNight(date) && !draft[formatCalendarDay(date)],
+  const nightsOutsideSession = uniqueArray(
+    [
+      ...savedSchedules.map(({ date }) => date),
+      ...Object.values(draft).map(({ date }) => date),
+    ]
+      .filter(
+        (date) =>
+          !isSessionNight(date) &&
+          draft[formatCalendarDay(date)]?.schedule !== null,
+      )
+      .map(formatCalendarDay),
+  )
+    .sort()
+    .map(parseCalendarDay);
+  const hasUnsavedChanges = Object.values(draft).some(
+    ({ date, schedule }) => schedule || !isSessionNight(date),
   );
+  useUnsavedChangesWarning(hasUnsavedChanges);
 
   const validations = useMemo(
     () =>
@@ -207,7 +220,9 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
     );
   }, [schedules, attendees, session]);
 
-  const isBusy = generateMutation.isPending || saveMutation.isPending;
+  const [isRemovingPeople, setIsRemovingPeople] = useState(false);
+  const isBusy =
+    generateMutation.isPending || saveMutation.isPending || isRemovingPeople;
   const hasActiveBunks = bunks.some((bunk) => !isEmptyBunk(bunk));
 
   const changeNights = (
@@ -300,8 +315,11 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
   };
 
   const handleRemovePeople = async () => {
-    // The schedules can be newer than the loaded session, and list someone who was only just added to it
+    // The schedules can be newer than the loaded session, and list someone who was only just added to it.
+    // Nothing can be edited meanwhile, since the schedules below are the ones from before the refetch.
+    setIsRemovingPeople(true);
     const { data: latestSession, isError } = await sessionQuery.refetch();
+    setIsRemovingPeople(false);
     if (!latestSession || isError) {
       notifications.error(
         "Could not check who is in the session, so nobody was removed. Please try again.",
@@ -332,12 +350,43 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
     );
   };
 
+  const handleRemoveNightsOutsideSession = () => {
+    const datesToRemove = nightsOutsideSession.map(formatCalendarDay);
+    setDraft((current) => ({
+      // Unsaved nights that were never saved only need to be dropped
+      ...Object.fromEntries(
+        Object.entries(current).filter(
+          ([dateKey, { base }]) => base || !datesToRemove.includes(dateKey),
+        ),
+      ),
+      ...Object.fromEntries(
+        nightsOutsideSession.flatMap((date) => {
+          const dateKey = formatCalendarDay(date);
+          const base = current[dateKey]?.base ?? savedByDate[dateKey];
+          return base
+            ? [[dateKey, { date, schedule: null, base, isGenerated: false }]]
+            : [];
+        }),
+      ),
+    }));
+  };
+
   const save = (changesToSave: NightScheduleChange[]) =>
     saveMutation.mutate(
       { sessionId: session.id, changes: changesToSave },
       {
         onSuccess: () => {
-          setDraft({});
+          const savedDates = changesToSave.map(({ date }) =>
+            formatCalendarDay(date),
+          );
+          // Nights left out because they're outside the session stay until they're removed explicitly
+          setDraft((current) =>
+            Object.fromEntries(
+              Object.entries(current).filter(
+                ([dateKey]) => !savedDates.includes(dateKey),
+              ),
+            ),
+          );
           notifications.success("Night schedules saved.");
         },
         onError: (error) => {
@@ -347,6 +396,11 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
               message: `Someone changed these nights after you started: ${formatNights(error.conflictingDates)}. Saving will overwrite their changes. Continue?`,
               onConfirm: () => save(error.currentChanges),
             });
+          } else if (error instanceof SessionDatesChangedError) {
+            void sessionQuery.refetch();
+            notifications.error(
+              "The session's dates have changed, so nothing was saved. Review the nights, then save again.",
+            );
           } else {
             notifications.error(
               "Failed to save night schedules. Your changes are still here; please try again.",
@@ -445,22 +499,15 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
         </Alert>
       )}
       {canEdit && nightsOutsideSession.length > 0 && (
-        <Alert color="yellow" title="Some saved nights no longer apply">
+        <Alert color="yellow" title="Some nights no longer apply">
           <Text>
-            {`These nights are outside the session's dates, so they aren't shown below: ${formatNights(nightsOutsideSession.map(({ date }) => date))}. Removing them isn't saved until you press SAVE.`}
+            {`These nights are outside the session's dates, so they aren't shown below: ${formatNights(nightsOutsideSession)}. Removing them isn't saved until you press SAVE.`}
           </Text>
           <Button
             variant="outline"
             color="neutral"
             disabled={isBusy}
-            onClick={() =>
-              changeNights(
-                nightsOutsideSession.map(({ date }) => ({
-                  date,
-                  schedule: null,
-                })),
-              )
-            }
+            onClick={handleRemoveNightsOutsideSession}
           >
             Remove them
           </Button>
@@ -474,6 +521,7 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
             </Text>
             <Button
               color="green"
+              loading={isRemovingPeople}
               disabled={
                 isBusy || sessionQuery.isFetching || attendeesQuery.isFetching
               }
@@ -507,7 +555,11 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
           title="Schedule requirements"
         >
           {issues.length === 0 ? (
-            <Text>All requirements are met.</Text>
+            <Text>
+              {validations.length < nights.length
+                ? "All requirements are met on the nights scheduled so far."
+                : "All requirements are met."}
+            </Text>
           ) : (
             <ul className="list-disc pl-5">
               {issues.map((issue, index) => (

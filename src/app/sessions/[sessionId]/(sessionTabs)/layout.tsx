@@ -21,12 +21,8 @@ export default function SessionRoute(props: SessionRouteProps) {
   const { sessionId } = useParams<SessionRouteParams>();
   const { data: session, status } = useSession(sessionId);
 
-  switch (status) {
-    case "pending":
-      return <LoadingPage />;
-    case "error":
-      return <p>Error loading session data</p>;
-    case "success":
-      return <SessionLayout session={session}>{children}</SessionLayout>;
-  }
+  // A failed refetch keeps the loaded session, so it doesn't unmount a tab with unsaved changes
+  if (session) return <SessionLayout session={session}>{children}</SessionLayout>;
+  if (status === "error") return <p>Error loading session data</p>;
+  return <LoadingPage />;
 }

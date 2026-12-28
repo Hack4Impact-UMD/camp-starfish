@@ -68,5 +68,7 @@ export function setNightDuty(nightSchedule: NightSchedule, bunkNum: number, duty
 }
 
 export function removePeopleFromNightSchedule(nightSchedule: NightSchedule, personIds: number[], context: NightScheduleContext): NightSchedule {
-  return updateRovers(updateAssignments(nightSchedule, ids => ids.filter(id => !personIds.includes(id))), context);
+  // The loaded bunks can still list them, which would make them rovers again
+  const bunks = context.bunks.map(bunk => ({ ...bunk, counselorIds: bunk.counselorIds.filter(id => !personIds.includes(id)) }));
+  return updateRovers(updateAssignments(nightSchedule, ids => ids.filter(id => !personIds.includes(id))), { ...context, bunks });
 }
