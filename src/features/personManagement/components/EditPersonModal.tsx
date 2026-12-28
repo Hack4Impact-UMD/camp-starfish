@@ -187,8 +187,9 @@ function EditPersonModal({ person }: EditPersonModalProps) {
       )}
       {replacesAccount && (
         <Alert color="warning">
-          They will lose access with their current email, and need to sign in
-          again with the new one.
+          They will need to sign in again with the new email. If they&apos;re
+          signed in with the current one, they can keep access for up to an
+          hour.
         </Alert>
       )}
       <Text size="sm" c="dimmed">
