@@ -1,4 +1,3 @@
-import { Role } from "@/types/people/personTypes";
 import { HttpsError, onCall } from "firebase-functions/https"
 import { adminDb } from "../config/firebaseAdminConfig";
 import { batchGetPersonDocs, createPersonDoc } from "../data/firestore/people";
@@ -6,6 +5,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import moment from "moment";
 import { z } from "zod";
 import { EmailSchema, GenderSchema, NameSchema, ProcessPeopleCsvResponse } from "@/hooks/people/types";
+import { requireCurrentAdmin } from "../serverUtils";
 
 const DateOfBirthSchema = z.string().refine(value => moment(value).isValid(), "Invalid date of birth");
 
@@ -51,10 +51,7 @@ function uniqueById<T extends { id: number }>(rows: T[]): T[] {
 }
 
 export const processCamperCsv = onCall(async (req): Promise<ProcessPeopleCsvResponse> => {
-  const role: Role | undefined = req.auth?.token.role;
-  if (!role || role !== "ADMIN") {
-    throw new HttpsError("permission-denied", "You do not have permission to create new people.");
-  }
+  await requireCurrentAdmin(req, "You do not have permission to create new people.");
 
   const campers = uniqueById(parseRequest(req.data, ProcessCamperCsvRequestSchema).campers);
 
@@ -76,10 +73,7 @@ export const processCamperCsv = onCall(async (req): Promise<ProcessPeopleCsvResp
 });
 
 export const processCounselorCsv = onCall(async (req): Promise<ProcessPeopleCsvResponse> => {
-  const role: Role | undefined = req.auth?.token.role;
-  if (role !== "ADMIN") {
-    throw new HttpsError("permission-denied", "You do not have permission to create new people.");
-  }
+  await requireCurrentAdmin(req, "You do not have permission to create new people.");
 
   const counselors = uniqueById(parseRequest(req.data, ProcessCounselorCsvRequestSchema).counselors);
 

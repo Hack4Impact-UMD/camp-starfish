@@ -150,7 +150,7 @@ When adding new UI:
 
 ## 8. Authentication & Authorization
 
-- Firebase Auth (Google / Microsoft popups) with custom claims `role`, `campminderId` (person ID) and, for ADMINs, `isSuperAdmin`, set by `checkAllowlist` and updated by `updatePerson`. New claims only reach a signed-in user when their token refreshes (up to an hour). Emails are written lowercase (`EmailSchema`); older documents may have mixed case.
+- Firebase Auth (Google / Microsoft popups) with custom claims `role`, `campminderId` (person ID) and, for ADMINs, `isSuperAdmin`, set by `checkAllowlist` and updated by `updatePerson`. New claims only reach a signed-in user when their token refreshes (up to an hour). Emails are written lowercase (`EmailSchema`); older documents may have mixed case. Callables that change people use `requireCurrentAdmin`, which checks the caller's live account and not just their token.
 - Client guard: `src/features/auth/RequireAuth.tsx`; pages also hide editing controls for non-ADMINs.
 - Server guard: `firestore.rules`. ADMINs read/write sessions and everything under them; STAFF can read sessions they attend (`attendeeIds.staff`) and only the **published** schedule copy (`publishedSchedule`), never the working `schedule` or `activityPreferences`. `people` and `personDirectory` are readable by ADMINs only, and only Cloud Functions write them. `programAreas` and `posts` are readable by STAFF and ADMINs, writable by ADMINs only. Rules tests: `npm run test:rules`.
 - `storage.rules` denies all access (Storage isn't used).

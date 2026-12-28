@@ -12,6 +12,7 @@ import { UpdatePersonRequestSchema } from "@/hooks/people/types";
 import { Counselor } from "@/types/people/personTypes";
 import { isAdmin, isCamper } from "@/types/people/personTypeGuards";
 import { isSameEmail } from "@/types/people/personUtils";
+import { isAuthUserNotFound, requireCurrentAdmin } from "../serverUtils";
 
 // The sign-in methods offered in the app (see src/features/auth)
 const ALLOWED_PROVIDER_IDS = ["google.com", "microsoft.com"];
@@ -61,15 +62,6 @@ function getCustomClaims(person: Counselor): CustomClaims {
 
 const PersonIdSchema = z.object({ personId: z.number() });
 
-function isAuthUserNotFound(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: string }).code === "auth/user-not-found"
-  );
-}
-
 /** The ID of the person's own Auth account, if they have one. */
 async function getAuthUid(person: Counselor): Promise<string | undefined> {
   try {
@@ -116,10 +108,7 @@ async function syncCustomClaims(personId: number): Promise<void> {
  * the new email to get another one.
  */
 const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
-  if (!req.auth || req.auth.token.role !== "ADMIN") {
-    throw new HttpsError("permission-denied", "Only admins can edit people.");
-  }
-  const { uid: callerUid, token: { campminderId: callerId } } = req.auth;
+  const { uid: callerUid, token: { campminderId: callerId } } = await requireCurrentAdmin(req, "Only admins can edit people.");
 
   const result = UpdatePersonRequestSchema.safeParse(req.data);
   if (!result.success) {
@@ -127,69 +116,77 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
   }
   const { personId, name, gender, dateOfBirth, email, role } = result.data;
 
-  await adminDb.runTransaction(async (transaction) => {
-    const person = await getPersonDocIfExists(personId, transaction);
-    if (!person) throw new HttpsError("not-found", "This person no longer exists.");
+  let removedAdminClaims = false;
+  try {
+    await adminDb.runTransaction(async (transaction) => {
+      const person = await getPersonDocIfExists(personId, transaction);
+      if (!person) throw new HttpsError("not-found", "This person no longer exists.");
 
-    const updates: UpdateData<PersonDoc> = {
-      name,
-      gender,
-      dateOfBirth: dateOfBirth && Timestamp.fromDate(new Date(dateOfBirth)),
-    };
+      const updates: UpdateData<PersonDoc> = {
+        name,
+        gender,
+        dateOfBirth: dateOfBirth && Timestamp.fromDate(new Date(dateOfBirth)),
+      };
 
-    if (isCamper(person)) {
-      if (email || role) throw new HttpsError("failed-precondition", "Campers can't have an email or another role.");
-      await updatePersonDoc(personId, updates, transaction);
-      return;
-    }
-
-    const isNewEmail = !!email && !isSameEmail(email, person.email);
-    const isNewRole = !!role && role !== person.role;
-    const authUid = await getAuthUid(person);
-
-    if (isNewEmail || isNewRole) {
-      if (personId === callerId || authUid === callerUid) {
-        throw new HttpsError("failed-precondition", "You can't change your own email or role. Ask another admin to do it.");
+      if (isCamper(person)) {
+        if (email || role) throw new HttpsError("failed-precondition", "Campers can't have an email or another role.");
+        await updatePersonDoc(personId, updates, transaction);
+        return;
       }
-      if (isAdmin(person) && person.isSuperAdmin) {
-        throw new HttpsError("failed-precondition", "The email and role of a super admin can't be changed.");
+
+      const isNewEmail = !!email && !isSameEmail(email, person.email);
+      const isNewRole = !!role && role !== person.role;
+      const authUid = await getAuthUid(person);
+
+      if (isNewEmail || isNewRole) {
+        if (personId === callerId || authUid === callerUid) {
+          throw new HttpsError("failed-precondition", "You can't change your own email or role. Ask another admin to do it.");
+        }
+        if (isAdmin(person) && person.isSuperAdmin) {
+          throw new HttpsError("failed-precondition", "The email and role of a super admin can't be changed.");
+        }
+        // Checked again in the transaction, in case the caller is being demoted at the same time
+        const caller = await getPersonDocIfExists(callerId, transaction);
+        if (caller?.role !== "ADMIN") throw new HttpsError("permission-denied", "Only admins can change emails and roles.");
       }
-      // The caller's token can still say ADMIN for up to an hour after they were demoted. Without this, they could get their
-      // access back, by changing their own role through another account or by giving an admin an email they own.
-      const caller = await getPersonDocIfExists(callerId, transaction);
-      if (caller?.role !== "ADMIN") throw new HttpsError("permission-denied", "Only admins can change emails and roles.");
-    }
-    if (isNewEmail && (await listCounselorDocsByEmail(email, transaction)).length > 0) {
-      throw new HttpsError("already-exists", "Another person already uses this email.");
-    }
-    const isDemotion = isNewRole && role === "STAFF";
-    const sessionsAttendedAsAdmin = isDemotion
-      ? await listSessionDocs({ where: [{ fieldPath: "attendeeIds.admins", operation: "array-contains", value: personId }] }, transaction)
-      : [];
+      if (isNewEmail && (await listCounselorDocsByEmail(email, transaction)).length > 0) {
+        throw new HttpsError("already-exists", "Another person already uses this email.");
+      }
+      const isDemotion = isNewRole && role === "STAFF";
+      const sessionsAttendedAsAdmin = isDemotion
+        ? await listSessionDocs({ where: [{ fieldPath: "attendeeIds.admins", operation: "array-contains", value: personId }] }, transaction)
+        : [];
 
-    if (authUid && isNewEmail) {
-      await deleteAuthAccount(authUid);
-    } else if (authUid && isDemotion) {
-      await adminAuth.setCustomUserClaims(authUid, { role: "STAFF", campminderId: personId } satisfies CustomClaims);
-    }
+      if (authUid && isNewEmail) {
+        await deleteAuthAccount(authUid);
+      } else if (authUid && isDemotion) {
+        removedAdminClaims = true;
+        await adminAuth.setCustomUserClaims(authUid, { role: "STAFF", campminderId: personId } satisfies CustomClaims);
+      }
 
-    await Promise.all([
-      updatePersonDoc(personId, {
-        ...updates,
-        email,
-        role,
-        isSuperAdmin: isNewRole ? (role === "ADMIN" ? false : FieldValue.delete()) : undefined,
-        // checkAllowlist only accepts people without a uid, so an account that's gone can't stay linked
-        uid: person.uid && (isNewEmail || !authUid) ? FieldValue.delete() : undefined,
-      } as UpdateData<PersonDoc>, transaction),
-      // STAFF can only open sessions that list them as staff (firestore.rules). Their attendee doc stays ADMIN, since that's
-      // how they're scheduled there. A promotion changes nothing, since ADMINs can open every session.
-      ...sessionsAttendedAsAdmin.map(session => updateSessionDoc(session.id, {
-        "attendeeIds.admins": FieldValue.arrayRemove(personId),
-        "attendeeIds.staff": FieldValue.arrayUnion(personId),
-      }, transaction)),
-    ]);
-  });
+      await Promise.all([
+        updatePersonDoc(personId, {
+          ...updates,
+          email,
+          role,
+          isSuperAdmin: isNewRole ? (role === "ADMIN" ? false : FieldValue.delete()) : undefined,
+          // checkAllowlist only accepts people without a uid, so an account that's gone can't stay linked
+          uid: person.uid && (isNewEmail || !authUid) ? FieldValue.delete() : undefined,
+        } as UpdateData<PersonDoc>, transaction),
+        // STAFF can only open sessions that list them as staff (firestore.rules). Their attendee doc stays ADMIN, since that's
+        // how they're scheduled there. A promotion changes nothing, since ADMINs can open every session.
+        ...sessionsAttendedAsAdmin.map(session => updateSessionDoc(session.id, {
+          "attendeeIds.admins": FieldValue.arrayRemove(personId),
+          "attendeeIds.staff": FieldValue.arrayUnion(personId),
+        }, transaction)),
+      ]);
+    });
+  } catch (error: unknown) {
+    // The document wasn't changed, e.g. because the caller was demoted meanwhile, so give back the access it says they have.
+    // If this fails too, saving again repairs it.
+    if (removedAdminClaims) await syncCustomClaims(personId).catch(() => undefined);
+    throw error;
+  }
 
   // Always done, even if nothing changed, so saving again repairs claims that an earlier call failed to set
   try {
@@ -204,16 +201,14 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
  * The person's document goes last, so if a step fails they're still listed and can be deleted again to finish.
  */
 const deletePerson = onCall(async (req: CallableRequest<unknown>) => {
-  if (!req.auth || req.auth.token.role !== "ADMIN") {
-    throw new HttpsError("permission-denied", "Only admins can delete people.");
-  }
+  const auth = await requireCurrentAdmin(req, "Only admins can delete people.");
 
   const result = PersonIdSchema.safeParse(req.data);
   if (!result.success) {
     throw new HttpsError("invalid-argument", "Invalid payload: " + result.error.message);
   }
   const { personId } = result.data;
-  if (req.auth.token.campminderId === personId) {
+  if (auth.token.campminderId === personId) {
     throw new HttpsError("failed-precondition", "You cannot delete your own account.");
   }
 
@@ -235,7 +230,7 @@ const deletePerson = onCall(async (req: CallableRequest<unknown>) => {
     } catch {
       throw new HttpsError("internal", "Failed to look up the user's authentication account.");
     }
-    if (authUid === req.auth.uid) {
+    if (authUid === auth.uid) {
       throw new HttpsError("failed-precondition", "You cannot delete your own account.");
     }
 
