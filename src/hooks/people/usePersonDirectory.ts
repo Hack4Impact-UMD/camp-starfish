@@ -14,8 +14,6 @@ export function personDirectoryQueryOptions() {
   return queryOptions({
     queryKey: ['person-directory'],
     queryFn: getFullPersonDirectory,
-    // Cloud Functions update the directory shortly after people change, so a refetch right after a change can still be old
-    staleTime: 0,
   })
 }
 

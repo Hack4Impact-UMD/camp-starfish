@@ -14,11 +14,13 @@ import {
   isSameEmail,
 } from "@/types/people/personUtils";
 import { toNormalCase } from "@/utils/stringUtils";
+import { parseTypedDate } from "@/utils/timeUtils";
 import { Alert, Button, Select, Text, TextInput } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
 import { modals } from "@mantine/modals";
 import { useForm, useSelector } from "@tanstack/react-form";
 import moment from "moment";
+import { useState } from "react";
 
 const EDIT_PERSON_MODAL_ID = "edit-person";
 
@@ -37,10 +39,9 @@ function getUpdateRequest(
   const { firstName, middleName, lastName, preferredName } = values;
   const { gender, dateOfBirth, email, role } = values;
   const isNewName = NAME_FIELDS.some(
-    ({ name }) => values[name].trim() !== (person.name[name] ?? ""),
+    ({ name }) => values[name].trim() !== (person.name[name] ?? "").trim(),
   );
-  const isNewEmail =
-    !isCamper(person) && email.trim().toLowerCase() !== person.email;
+  const isNewEmail = !isCamper(person) && !isSameEmail(email, person.email);
   return {
     personId: person.id,
     ...(isNewName && {
@@ -62,6 +63,8 @@ interface EditPersonModalProps {
 function EditPersonModal({ person }: EditPersonModalProps) {
   const { token } = useAuth();
   const updatePersonMutation = useUpdatePerson();
+  // DateInput keeps its last valid value while other text is typed, so saving would silently use the old date
+  const [isDateTextInvalid, setIsDateTextInvalid] = useState(false);
 
   const defaultValues: PersonFormData = {
     firstName: person.name.firstName,
@@ -99,7 +102,7 @@ function EditPersonModal({ person }: EditPersonModalProps) {
       className="flex flex-col gap-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        form.handleSubmit();
+        if (!isDateTextInvalid) form.handleSubmit();
       }}
     >
       {NAME_FIELDS.map(({ name, label, required }) => (
@@ -134,9 +137,21 @@ function EditPersonModal({ person }: EditPersonModalProps) {
           <DateInput
             label="Date of Birth"
             value={field.state.value}
-            onChange={(value) => field.handleChange(value ?? "")}
+            onChange={(value) => {
+              setIsDateTextInvalid(false);
+              field.handleChange(value ?? "");
+            }}
+            onInput={(e) => {
+              const date = parseTypedDate(e.currentTarget.value);
+              setIsDateTextInvalid(!date || moment(date).isAfter());
+            }}
+            fixOnBlur={false}
             maxDate={new Date()}
-            error={field.state.meta.errors.map((err) => err?.message).join(", ")}
+            error={
+              isDateTextInvalid
+                ? "Enter a past date as MM/DD/YYYY"
+                : field.state.meta.errors.map((err) => err?.message).join(", ")
+            }
           />
         )}
       </form.Field>

@@ -19,8 +19,8 @@ type RawCamperCsvRecordWithInfo = {
 };
 
 const ParsedCamperCsvRecordSchema = z.object({
-  "First Name": z.string().min(1),
-  "Last Name": z.string().min(1),
+  "First Name": z.string().trim().min(1),
+  "Last Name": z.string().trim().min(1),
   PersonID: z.preprocess(value => value === "" ? NaN : value, z.coerce.number()),
 })
 type ParsedCamperCsvRecord = z.infer<typeof ParsedCamperCsvRecordSchema>;

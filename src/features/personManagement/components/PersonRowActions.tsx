@@ -56,13 +56,17 @@ export default function PersonRowActions({ person }: PersonRowActionsProps) {
         </ActionIcon>
       </Tooltip>
       <Tooltip label={deleteLabel}>
+        {/* data-disabled (not disabled) so the tooltip still receives hover events */}
         <ActionIcon
           size="md"
           color="error"
           aria-label={`Delete ${name}`}
-          disabled={!canDelete}
+          data-disabled={!canDelete || undefined}
+          aria-disabled={!canDelete}
           loading={isDeleting}
-          onClick={handleDelete}
+          onClick={() => {
+            if (canDelete) handleDelete();
+          }}
         >
           <MdDelete size={18} />
         </ActionIcon>
