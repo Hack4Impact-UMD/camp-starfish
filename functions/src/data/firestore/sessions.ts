@@ -38,6 +38,11 @@ export async function getSessionDoc(id: string, transaction?: Transaction): Prom
   return fromFirestore(snapshot);
 }
 
+export async function getSessionDocIfExists(id: string, transaction: Transaction): Promise<Session | undefined> {
+  const snapshot = await transaction.get(adminDb.collection(RootLevelCollection.SESSIONS).doc(id) as DocumentReference<SessionDoc, SessionDoc>);
+  return snapshot.exists ? fromFirestore(snapshot) : undefined;
+}
+
 export async function listSessionDocs(): Promise<Session[]> {
   const snapshots = await executeQuery<SessionDoc>(adminDb.collection(RootLevelCollection.SESSIONS) as CollectionReference<SessionDoc, SessionDoc>);
   return snapshots.map(fromFirestore);

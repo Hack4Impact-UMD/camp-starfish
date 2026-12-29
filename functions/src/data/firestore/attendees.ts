@@ -81,6 +81,11 @@ export async function getAttendeeDoc(attendeeId: number, sessionId: string, tran
   return fromFirestore(snapshot);
 };
 
+export async function getAttendeeDocIfExists(attendeeId: number, sessionId: string, transaction: Transaction): Promise<Attendee | undefined> {
+  const snapshot = await transaction.get(getAttendeeDocRef(sessionId, attendeeId));
+  return snapshot.exists ? fromFirestore(snapshot) : undefined;
+}
+
 export async function listAttendeeDocs(sessionId: string, firestoreQueryOptions: FirestoreQueryOptions<AttendeeDoc> = {}, transaction?: Transaction): Promise<Attendee[]> {
   const snapshots = await executeQuery<AttendeeDoc>(getAttendeeCollectionRef(sessionId), { queryOptions: firestoreQueryOptions, transaction });
   return snapshots.map(fromFirestore);

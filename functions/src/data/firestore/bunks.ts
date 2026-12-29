@@ -2,7 +2,7 @@ import { BunkDoc } from "@/data/firestore/types/documents";
 import { Bunk } from "@/types/sessions/sessionTypes";
 import { RootLevelCollection, SessionsSubcollection } from "@/data/firestore/types/collections";
 import { asUUID, UUIDV4 } from "@/types/utils/idTypes";
-import { deleteDoc, executeQuery, getDoc, mapSnapshotsToPaginatedQueryResult, setDoc, updateDoc, FirestoreQueryOptions, PaginatedQueryResponse } from "./firestoreAdminOperations";
+import { deleteDoc, executeQuery, getDoc, mapSnapshotsToPaginatedQueryResult, setDoc, updateDoc, FirestoreQueryOptions, PaginatedQueryResponse, batchGetDocs } from "./firestoreAdminOperations";
 import { adminDb } from "../../config/firebaseAdminConfig";
 import { CollectionReference, DocumentReference, DocumentSnapshot, QueryDocumentSnapshot, Transaction, WithFieldValue, WriteBatch, UpdateData } from "firebase-admin/firestore";
 
@@ -27,6 +27,11 @@ function bunkCollectionRef(sessionId: string) {
 export async function getBunkDoc(sessionId: string, bunkId: UUIDV4, transaction?: Transaction): Promise<Bunk> {
   const snapshot = await getDoc<BunkDoc>(bunkDocRef(sessionId, bunkId), transaction);
   return fromFirestore(snapshot);
+}
+
+export async function batchGetBunkDocs(sessionId: string, ids: UUIDV4[], transaction?: Transaction): Promise<Bunk[]> {
+  const snapshots = await batchGetDocs<BunkDoc>(bunkCollectionRef(sessionId), ids, transaction);
+  return snapshots.map(fromFirestore);
 }
 
 export async function listBunkDocs(sessionId: string, queryOptions?: FirestoreQueryOptions<BunkDoc>, transaction?: Transaction): Promise<PaginatedQueryResponse<Bunk, BunkDoc>> {

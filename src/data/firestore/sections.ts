@@ -58,10 +58,8 @@ export async function listSectionDocs(sessionId: string, firestoreQueryOptions: 
   return mapSnapshotsToPaginatedQueryResult(snapshots, fromFirestore);
 }
 
-export async function createSectionDoc(sessionId: string, section: WithFieldValue<SectionDoc>, instance?: Transaction | WriteBatch): Promise<string> {
-  const sectionId = uuid();
+export async function setSectionDoc(sessionId: string, sectionId: string, section: WithFieldValue<SectionDoc>, instance?: Transaction | WriteBatch): Promise<void> {
   await setDoc<SectionDoc>(doc(db, RootLevelCollection.SESSIONS, sessionId, SessionsSubcollection.SECTIONS, sectionId) as DocumentReference<SectionDoc, SectionDoc>, section, { instance });
-  return sectionId;
 }
 
 export async function updateSectionDoc(sessionId: string, sectionId: string, updates: UpdateData<SectionDoc>, instance?: Transaction | WriteBatch): Promise<void> {

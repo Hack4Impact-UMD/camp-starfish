@@ -1,16 +1,23 @@
 import { Moment } from "moment";
 import { useMemo, useState } from "react";
-import { ActionIcon, Title, Tooltip } from "@mantine/core";
+import {
+  ActionIcon,
+  getDefaultZIndex,
+  Title,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
 import { Section, SectionType, Session } from "@/types/sessions/sessionTypes";
 import moment from "moment";
 import classNames from "classnames";
 import openEditSectionModal from "@/components/EditSectionModal";
 import {
   MonthView,
+  MonthViewProps,
   ScheduleHeader,
   ScheduleSingleEventData,
 } from "@mantine/schedule";
-import { MdChevronLeft, MdChevronRight } from "react-icons/md";
+import { MdChevronLeft, MdChevronRight, MdEdit } from "react-icons/md";
 import { momentRangesOverlap } from "@/utils/timeUtils";
 import useSectionList from "@/hooks/sections/useSectionList";
 import LoadingAnimation from "@/components/LoadingAnimation";
@@ -87,7 +94,7 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
   }, [firstSelectedDate, secondSelectedDate]);
 
   const router = useRouter();
-  // Only ADMINs can create sections (enforced by firestore.rules), so everyone else can't select days
+  // Only ADMINs can create, edit or delete sections (enforced by firestore.rules)
   const { role } = useAuth();
   const canEdit = role === "ADMIN";
 
@@ -120,6 +127,34 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
       initialStartDate: startDate,
       initialEndDate: endDate,
     });
+  };
+
+  const openUpdateSectionModal = (sectionId: string) =>
+    openEditSectionModal({ sessionId: session.id, sectionId });
+
+  // The edit button sits beside the event's own button, not inside it, so both can be reached by keyboard
+  const renderEditableEvent: MonthViewProps["renderEvent"] = (
+    event,
+    eventProps,
+  ) => {
+    const { style, className, ...buttonProps } = eventProps;
+    return (
+      <div style={{ position: "relative", ...style }}>
+        <UnstyledButton
+          {...buttonProps}
+          className={classNames(className, "w-full h-full")}
+        />
+        <ActionIcon
+          variant="transparent"
+          size="xs"
+          className="absolute z-10 right-1 top-1/2 -translate-y-1/2 pointer-events-auto text-(--event-color)"
+          onClick={() => openUpdateSectionModal((event.payload as Section).id)}
+          aria-label={`Edit section ${event.title}`}
+        >
+          <MdEdit size={14} />
+        </ActionIcon>
+      </div>
+    );
   };
 
   return (
@@ -228,14 +263,29 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
             : undefined
         }
         onEventClick={(event) => {
-          if ((event.payload as Section).type !== "COMMON") {
-            router.push(`/sessions/${session.id}/${event.id}`);
+          const section = event.payload as Section;
+          if (section.type !== "COMMON") {
+            router.push(`/sessions/${session.id}/${section.id}`);
+          } else if (canEdit) {
+            // COMMON sections have no schedule page to open
+            openUpdateSectionModal(section.id);
           }
         }}
+        renderEvent={canEdit ? renderEditableEvent : undefined}
+        // Leaves room for the edit button, so it doesn't cover the end of long names
+        renderEventBody={
+          canEdit
+            ? (event) => (
+                <span className="block min-w-0 truncate mr-5">{event.title}</span>
+              )
+            : undefined
+        }
         moreEventsProps={{
           classNames: {
             moreEventsDropdown: "rounded-sm",
           },
+          // Keeps the dropdown below the edit modal opened from it
+          popoverProps: { zIndex: getDefaultZIndex("app") },
         }}
       />
     </div>

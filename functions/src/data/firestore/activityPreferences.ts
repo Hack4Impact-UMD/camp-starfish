@@ -6,7 +6,7 @@ import { RootLevelCollection, SectionsSubcollection, SessionsSubcollection } fro
 import { deleteDoc, executeQuery, getDoc, mapSnapshotsToPaginatedQueryResult, setDoc, updateDoc, FirestoreQueryOptions, PaginatedQueryResponse } from "./firestoreAdminOperations";
 import { CollectionReference, DocumentReference, DocumentSnapshot, QueryDocumentSnapshot, Transaction, UpdateData, WithFieldValue, WriteBatch } from "firebase-admin/firestore";
 
-export function mapActivityPreferencesFromFirestore(snapshot: DocumentSnapshot<ActivityPreferencesDoc, ActivityPreferencesDoc> | QueryDocumentSnapshot<ActivityPreferencesDoc, ActivityPreferencesDoc>): ActivityPreferences {
+function mapActivityPreferencesFromFirestore(snapshot: DocumentSnapshot<ActivityPreferencesDoc, ActivityPreferencesDoc> | QueryDocumentSnapshot<ActivityPreferencesDoc, ActivityPreferencesDoc>): ActivityPreferences {
   if (!snapshot.exists) { throw Error("Document not found"); }
   const activityPreferencesDoc = snapshot.data() as ActivityPreferencesDoc;
   return {
@@ -27,6 +27,13 @@ function getActivityPreferencesCollectionRef(sessionId: string, sectionId: strin
 export async function getActivityPreferencesDoc(sessionId: string, sectionId: string, transaction?: Transaction): Promise<ActivityPreferences> {
   const snapshot = await getDoc<ActivityPreferencesDoc>(getActivityPreferencesDocRef(sessionId, sectionId), transaction);
   return mapActivityPreferencesFromFirestore(snapshot);
+}
+
+/** Reads the preferences of several sections at once; sections without preferences are undefined. */
+export async function batchGetActivityPreferencesDocsIfExist(sessionId: string, sectionIds: string[], transaction: Transaction): Promise<(ActivityPreferences | undefined)[]> {
+  if (sectionIds.length === 0) return [];
+  const snapshots = await transaction.getAll(...sectionIds.map(sectionId => getActivityPreferencesDocRef(sessionId, sectionId)));
+  return snapshots.map(snapshot => snapshot.exists ? mapActivityPreferencesFromFirestore(snapshot) : undefined);
 }
 
 export async function listActivityPreferencesDocs(sessionId: string, sectionId: string, queryOptions: FirestoreQueryOptions<ActivityPreferencesDoc> = {}, transaction?: Transaction): Promise<PaginatedQueryResponse<ActivityPreferences, ActivityPreferencesDoc>> {

@@ -144,7 +144,8 @@ const styles = StyleSheet.create({
 
 interface CamperGridProps {
   schedule: SectionSchedule;
-  freeplay: Freeplay;
+  /** null when no freeplay has been made for the day */
+  freeplay: Freeplay | null;
   campers: CamperAttendee[];
   staff: StaffAttendee[];
   bunks: Bunk[];

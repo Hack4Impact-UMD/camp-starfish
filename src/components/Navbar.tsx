@@ -15,6 +15,11 @@ const navbarLinks: { name: string; href: string; roles: Role[] }[] = [
     href: "/people",
     roles: ["ADMIN"],
   },
+  {
+    name: "Areas & Posts",
+    href: "/program-areas",
+    roles: ["ADMIN"],
+  },
 ];
 
 export default function Navbar() {
@@ -30,8 +35,11 @@ export default function Navbar() {
           className="flex-none cursor-pointer"
           src={darkBgLogo.src}
           alt="Camp Starfish Logo"
-          width={100.94}
+          width={101}
           height={72}
+          w={101}
+          h={72}
+          fit="contain"
         />
       </Anchor>
 

@@ -6,7 +6,6 @@ export const enum RootLevelCollection {
   SESSIONS = "sessions",
   PROGRAM_AREAS = "programAreas",
   POSTS = "posts",
-  GOOGLE_OAUTH2_TOKENS = "googleOAuth2Tokens",
 }
 
 export const enum SessionsSubcollection {

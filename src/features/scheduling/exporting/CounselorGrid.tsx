@@ -145,7 +145,8 @@ const styles = StyleSheet.create({
 
 interface CounselorGridProps {
   schedule: SectionSchedule;
-  freeplay: Freeplay;
+  /** null when no freeplay has been made for the day */
+  freeplay: Freeplay | null;
   campers: CamperAttendee[];
   counselors: AdminAttendee[] | StaffAttendee[];
 }
@@ -179,8 +180,9 @@ export default function CounselorGrid(props: CounselorGridProps) {
             freeplay,
             counselor.attendeeId,
           );
-          const fpBuddies = fpBuddyIds
-            ? (fpBuddyIds as number[]).map((id) =>
+          // A counselor at a post gets the post's ID (a string) instead of a list of camper IDs
+          const fpBuddies = Array.isArray(fpBuddyIds)
+            ? fpBuddyIds.map((id) =>
                 campers.find((c) => c.attendeeId === id),
               )
             : [];

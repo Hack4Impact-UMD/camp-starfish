@@ -9,6 +9,7 @@ import {
   NightSchedulePosition,
 } from "@/types/sessions/sessionTypes";
 import { isStaffAttendee } from "@/types/sessions/sessionTypeGuards";
+import { isEmptyBunk } from "@/types/sessions/sessionUtils";
 import { toRecord } from "@/utils/data/toRecord";
 import { MIN_COUNSELORS_ON_DUTY, MIN_NIGHT_BUNK_DUTY } from "@/features/scheduling/validation/constants";
 import {
@@ -78,7 +79,7 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
     }
 
     if (!assignments) {
-      reportNightUnderstaffing(issues, dateLabel, bunk, {});
+      if (!isEmptyBunk(bunk)) reportNightUnderstaffing(issues, dateLabel, bunk, {});
       continue;
     }
 
@@ -142,7 +143,7 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
 
     const availableByPosition = Object.fromEntries(NIGHT_SCHEDULE_POSITIONS.map((position) => [ position, new Set([...(assignedByPosition[position] ?? [])].filter((id) => !isCounselorOffOnDate(id, date, daysOffSchedule))), ]));
 
-    reportNightUnderstaffing(issues, dateLabel, bunk, availableByPosition);
+    if (!isEmptyBunk(bunk)) reportNightUnderstaffing(issues, dateLabel, bunk, availableByPosition);
   }
 
   for (const [attendeeId, slots] of slotsByAttendee) {

@@ -1,5 +1,5 @@
 import { db } from "@/config/firebase";
-import { updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
+import { getActivityPreferencesDocIfExists, updateActivityPreferencesDoc } from "@/data/firestore/activityPreferences";
 import { updateSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { UUIDV4Schema } from "@/types/utils/idTypes";
 import { useMutation } from "@tanstack/react-query";
@@ -17,9 +17,10 @@ async function deleteBlock(req: DeleteBlockRequest) {
   const valResult = DeleteBlockRequestSchema.parse(req);
   const { sessionId, sectionId, blockId } = valResult;
   await runTransaction(db, async (tx: Transaction) => {
+    const preferences = await getActivityPreferencesDocIfExists(sessionId, sectionId, tx);
     await Promise.all([
       updateSectionScheduleDoc(sessionId, sectionId, { [`blocks.${blockId}`]: deleteField() }, tx),
-      updateActivityPreferencesDoc(sessionId, sectionId, { [`blocks.${blockId}`]: deleteField() }, tx)
+      preferences && updateActivityPreferencesDoc(sessionId, sectionId, { [`blocks.${blockId}`]: deleteField() }, tx)
     ]);
     
   })

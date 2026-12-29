@@ -3,7 +3,7 @@ import { ActivityPreferencesDoc } from "./types/documents";
 import { ActivityPreferences } from "@/types/scheduling/schedulingTypes";
 import { db } from "@/config/firebase";
 import { RootLevelCollection, SectionsSubcollection, SessionsSubcollection } from "./types/collections";
-import { deleteDoc, executeQuery, getDoc, mapSnapshotsToPaginatedQueryResult, setDoc, updateDoc } from "./firestoreClientOperations";
+import { deleteDoc, executeQuery, getDoc, isNotFoundError, mapSnapshotsToPaginatedQueryResult, setDoc, updateDoc } from "./firestoreClientOperations";
 import { FirestoreQueryOptions, PaginatedQueryResponse } from "./types/queries";
 
 function fromFirestore(snapshot: DocumentSnapshot<ActivityPreferencesDoc, ActivityPreferencesDoc> | QueryDocumentSnapshot<ActivityPreferencesDoc, ActivityPreferencesDoc>): ActivityPreferences {
@@ -27,6 +27,16 @@ function getActivityPreferencesCollectionRef(sessionId: string, sectionId: strin
 export async function getActivityPreferencesDoc(sessionId: string, sectionId: string, transaction?: Transaction): Promise<ActivityPreferences> {
   const snapshot = await getDoc<ActivityPreferencesDoc>(getActivityPreferencesDocRef(sessionId, sectionId), transaction);
   return fromFirestore(snapshot);
+}
+
+/** Returns null for sections without preferences, such as those created before preferences existed. */
+export async function getActivityPreferencesDocIfExists(sessionId: string, sectionId: string, transaction?: Transaction): Promise<ActivityPreferences | null> {
+  try {
+    return await getActivityPreferencesDoc(sessionId, sectionId, transaction);
+  } catch (error) {
+    if (isNotFoundError(error)) return null;
+    throw error;
+  }
 }
 
 export async function listActivityPreferencesDocs(sessionId: string, sectionId: string, queryOptions?: FirestoreQueryOptions<ActivityPreferencesDoc>): Promise<PaginatedQueryResponse<ActivityPreferences, ActivityPreferencesDoc>> {

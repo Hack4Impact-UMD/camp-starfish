@@ -5,6 +5,7 @@ import { runTransaction, Timestamp, Transaction } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { createDaysOffScheduleDoc } from '@/data/firestore/daysOffSchedules';
 import { emptyAttendeeIds } from '@/types/sessions/sessionUtils';
+import useNotifications from '@/features/notifications/useNotifications';
 
 interface CreateSessionRequest {
   name: string;
@@ -29,10 +30,12 @@ async function createSession(req: CreateSessionRequest) {
 }
 
 export default function useCreateSession() {
+  const { error } = useNotifications();
   return useMutation({
     mutationFn: async (req: CreateSessionRequest) => createSession(req),
     onSuccess: (_data, _vars, _result, { client }) => {
       client.invalidateQueries({ queryKey: ['sessions'] });
-    }
+    },
+    onError: (err) => error(`Failed to create session: ${err.message}`),
   });
 }

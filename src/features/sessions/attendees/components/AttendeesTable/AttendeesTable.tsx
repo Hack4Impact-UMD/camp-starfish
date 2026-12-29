@@ -3,9 +3,9 @@ import { useCallback, useMemo, useState } from "react";
 import {
   Attendee,
   AttendeeRole,
-  StaffAttendee,
 } from "@/types/sessions/sessionTypes";
 import {
+  Alert,
   Button,
   Container,
   Flex,
@@ -22,7 +22,7 @@ import {
 } from "@mantine/core";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import { AttendeesTableCell } from "./AttendeesTableCell";
-import moment from "moment";
+import AttendeeRowActions from "./AttendeeRowActions";
 import {
   getCoreRowModel,
   getFilteredRowModel,
@@ -38,9 +38,13 @@ import useSession from "@/hooks/sessions/useSession";
 import openAddAttendeesModal from "@/components/AddAttendeesModal/AddAttendeesModal";
 import { programAreaListQueryOptions } from "@/hooks/programAreas/useProgramAreaList";
 import { useInfiniteQuery } from "@tanstack/react-query";
+import useNotifications from "@/features/notifications/useNotifications";
+import { ATTENDEE_ROLES, getPluralRole } from "@/types/people/personUtils";
 import useSetProgramCounselorArea from "@/features/sessions/attendees/hooks/useSetProgramCounselorArea";
 import PageContainer from "@/components/PageContainer";
 import { useAuth } from "@/features/auth/useAuth";
+
+const DEFAULT_ROLE: AttendeeRole = "CAMPER";
 
 type AttendeesTableProps = {
   sessionId: string;
@@ -48,7 +52,13 @@ type AttendeesTableProps = {
 export default function AttendeesTable({
   sessionId,
 }: AttendeesTableProps) {
-  const { data: attendeeData, isLoading, isError } = useAttendeeList(sessionId);
+  const {
+    data: attendeeData,
+    isPending,
+    isError,
+    isFetching,
+    refetch,
+  } = useAttendeeList(sessionId);
   const daysOffScheduleQuery = useDaysOffSchedule(sessionId);
   const sessionQuery = useSession(sessionId);
   const programAreasQuery = useInfiniteQuery(
@@ -57,12 +67,13 @@ export default function AttendeesTable({
     }),
   );
 
-  const setProgramCounselorAreaMutation = useSetProgramCounselorArea();
+  const { mutate: setProgramCounselorArea } = useSetProgramCounselorArea();
+  const { error: notifyError } = useNotifications();
   // Only ADMINs can change attendees (enforced by firestore.rules); everyone else gets a view-only directory
   const { role } = useAuth();
   const canEdit = role === "ADMIN";
 
-  const [selectedRole, setSelectedRole] = useState<AttendeeRole>("CAMPER");
+  const [selectedRole, setSelectedRole] = useState<AttendeeRole>(DEFAULT_ROLE);
   const [sortNameOption, setSortNameOption] = useState<string | null>(null);
 
   // table filter/pagination options
@@ -72,11 +83,7 @@ export default function AttendeesTable({
   const data: Attendee[] = useMemo(() => {
     if (!attendeeData) return [];
 
-    let attendeeArr = [...attendeeData];
-
-    if (selectedRole) {
-      attendeeArr = attendeeArr.filter((a) => a.role === selectedRole);
-    }
+    const attendeeArr = attendeeData.filter((a) => a.role === selectedRole);
 
     if (sortNameOption) {
       attendeeArr.sort((a, b) => {
@@ -112,6 +119,17 @@ export default function AttendeesTable({
     [attendeeData],
   );
 
+  const programAreas = programAreasQuery.data;
+  const getProgramAreaName = useCallback(
+    (areaId: string) =>
+      programAreas?.find((area) => area.id === areaId)?.name ??
+      (programAreas ? "Unknown area" : "Loading..."),
+    [programAreas],
+  );
+
+  const sessionStartDate = sessionQuery.data?.startDate;
+  const daysOffByCounselorId = daysOffScheduleQuery.data?.daysOffByCounselorId;
+
   const columns = useMemo<ColumnDef<Attendee>[]>(() => {
     const render = (v: unknown) => (
       <AttendeesTableCell data={v != null ? String(v) : "N/A"} />
@@ -125,193 +143,175 @@ export default function AttendeesTable({
       return render(names.length ? names.join(", ") : "N/A");
     };
 
-    if (selectedRole === "CAMPER") {
-      return [
-        {
-          accessorFn: (row) => row.snapshot.name.firstName,
-          header: "FIRST NAME",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorFn: (row) => row.snapshot.name.lastName,
-          header: "LAST NAME",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "ageGroup",
-          header: "AGE GROUP",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "bunk",
-          header: "BUNK",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "health",
-          header: "HEALTH",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "gender",
-          header: "GENDER",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "nonoList",
-          header: "NO-NO LIST",
-          cell: (info) => renderIdListAsNames(info.getValue<number[]>()),
-        },
-        {
-          accessorFn: (row) =>
-            sessionQuery.data?.startDate.diff(
-              row.snapshot.dateOfBirth,
-              "years",
+    const nameColumns: ColumnDef<Attendee>[] = [
+      {
+        accessorFn: (row) => row.snapshot.name.firstName,
+        header: "FIRST NAME",
+        cell: (info) => render(info.getValue()),
+      },
+      {
+        accessorFn: (row) => row.snapshot.name.lastName,
+        header: "LAST NAME",
+        cell: (info) => render(info.getValue()),
+      },
+    ];
+    const bunkColumn: ColumnDef<Attendee> = {
+      accessorKey: "bunk",
+      header: "BUNK",
+      cell: (info) => render(info.getValue()),
+    };
+    const genderColumn: ColumnDef<Attendee> = {
+      accessorFn: (row) => row.snapshot.gender,
+      header: "GENDER",
+      cell: (info) => render(info.getValue()),
+    };
+    const nonoListColumn: ColumnDef<Attendee> = {
+      accessorFn: (row) => row.snapshot.nonoList,
+      header: "NO-NO LIST",
+      cell: (info) => renderIdListAsNames(info.getValue<number[]>()),
+    };
+    const yesyesListColumn: ColumnDef<Attendee> = {
+      accessorFn: (row) =>
+        row.role === "CAMPER" ? [] : row.snapshot.yesyesList,
+      header: "YES-YES LIST",
+      cell: (info) => renderIdListAsNames(info.getValue<number[]>()),
+    };
+    const daysOffColumn: ColumnDef<Attendee> = {
+      accessorFn: (row) =>
+        daysOffByCounselorId?.[row.attendeeId]
+          ?.map((day) => day.format("MM-DD-YYYY"))
+          .join(", ") || "N/A",
+      header: "DAYS OFF",
+      cell: (info) => render(info.getValue()),
+    };
+    const actionsColumns: ColumnDef<Attendee>[] = canEdit
+      ? [
+          {
+            id: "actions",
+            header: "ACTIONS",
+            cell: (info) => (
+              <AttendeeRowActions
+                attendee={info.row.original}
+                attendees={attendeeData ?? []}
+              />
             ),
-          header: "AGE AT SESSION START",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "level",
-          header: "SWIM LEVEL",
-          cell: (info) => render(info.getValue()),
-        },
-      ];
-    }
+          },
+        ]
+      : [];
 
-    if (selectedRole === "STAFF") {
-      return [
-        {
-          accessorFn: (row) => row.snapshot.name.firstName,
-          header: "FIRST NAME",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorFn: (row) => row.snapshot.name.lastName,
-          header: "LAST NAME",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "bunk",
-          header: "BUNK",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "gender",
-          header: "GENDER",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "nonoList",
-          header: "NO-NO LIST",
-          cell: (info) => renderIdListAsNames(info.getValue<number[]>()),
-        },
-        {
-          accessorKey: "yesyesList",
-          header: "YES-YES LIST",
-          cell: (info) => renderIdListAsNames(info.getValue<number[]>()),
-        },
-        {
-          accessorFn: (row) =>
-            (row as StaffAttendee).programCounselorFor ?? "N/A",
-          header: "Program Counselor",
-          cell: (info) => (
-            <Select
-              value={info.getValue() as string | null}
-              data={programAreasQuery.data?.map((area) => area.id)}
-              placeholder="N/A"
-              readOnly={!canEdit}
-              onChange={(val) =>
-                setProgramCounselorAreaMutation.mutate({
-                  sessionId,
-                  stafferId: info.row.original.attendeeId,
-                  programAreaId: val,
-                })
+    switch (selectedRole) {
+      case "CAMPER":
+        return [
+          ...nameColumns,
+          {
+            accessorKey: "ageGroup",
+            header: "AGE GROUP",
+            cell: (info) => render(info.getValue()),
+          },
+          bunkColumn,
+          genderColumn,
+          nonoListColumn,
+          {
+            accessorFn: (row) =>
+              sessionStartDate?.diff(row.snapshot.dateOfBirth, "years"),
+            header: "AGE AT SESSION START",
+            cell: (info) => render(info.getValue()),
+          },
+          {
+            accessorKey: "level",
+            header: "SWIM LEVEL",
+            cell: (info) => render(info.getValue()),
+          },
+          ...actionsColumns,
+        ];
+      case "STAFF":
+        return [
+          ...nameColumns,
+          bunkColumn,
+          genderColumn,
+          nonoListColumn,
+          yesyesListColumn,
+          {
+            // The area's name, so that's what search matches
+            accessorFn: (row) => {
+              if (row.role !== "STAFF" || !row.programCounselorFor) return "N/A";
+              return getProgramAreaName(row.programCounselorFor);
+            },
+            header: "PROGRAM COUNSELOR",
+            cell: (info) => {
+              const { original: attendee } = info.row;
+              if (!canEdit || attendee.role !== "STAFF") {
+                return render(info.getValue());
               }
-            />
-          ),
-        },
-        {
-          accessorKey: "leadBunkCounselor",
-          header: "Lead Bunk Counselor",
-          cell: (info) => {
-            const val = info.getValue<boolean>();
-            return render(val ? "Yes" : "No");
+              const areaId = attendee.programCounselorFor ?? null;
+              const options = (programAreas ?? []).map((area) => ({
+                value: area.id,
+                label: area.name,
+              }));
+              // Keep showing an assigned area that can no longer be picked (e.g. it was deleted)
+              if (areaId && !options.some((option) => option.value === areaId)) {
+                options.push({
+                  value: areaId,
+                  label: getProgramAreaName(areaId),
+                });
+              }
+              return (
+                <Select
+                  aria-label="Program area"
+                  value={areaId}
+                  data={options}
+                  placeholder="N/A"
+                  clearable
+                  onChange={(programAreaId) =>
+                    setProgramCounselorArea(
+                      {
+                        sessionId,
+                        stafferId: attendee.attendeeId,
+                        programAreaId,
+                      },
+                      {
+                        onError: (error) =>
+                          notifyError(
+                            error.message,
+                            "Failed to update program counselor",
+                          ),
+                      },
+                    )
+                  }
+                />
+              );
+            },
           },
-        },
-        {
-          accessorFn: (row) =>
-            daysOffScheduleQuery.data?.daysOffByCounselorId[
-              row.attendeeId
-            ]?.map((d) => d.format("YYYY-MM-DD")),
-          header: "Days Off",
-          cell: (info) => {
-            const dates = info.getValue<string[]>();
-            if (!dates || dates.length === 0) return render("N/A");
-            return render(
-              dates.map((d) => moment(d).format("MM-YYYY")).join(", "),
-            );
+          {
+            accessorFn: (row) =>
+              row.role === "STAFF" && row.isLeadBunkCounselor ? "Yes" : "No",
+            header: "LEAD BUNK COUNSELOR",
+            cell: (info) => render(info.getValue()),
           },
-        },
-      ];
+          daysOffColumn,
+          ...actionsColumns,
+        ];
+      case "ADMIN":
+        return [
+          ...nameColumns,
+          genderColumn,
+          nonoListColumn,
+          yesyesListColumn,
+          daysOffColumn,
+          ...actionsColumns,
+        ];
     }
-
-    if (selectedRole === "ADMIN") {
-      return [
-        {
-          accessorFn: (row) => row.snapshot.name.firstName,
-          header: "FIRST NAME",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorFn: (row) => row.snapshot.name.lastName,
-          header: "LAST NAME",
-          cell: (info) => render(info.getValue()),
-        },
-        {
-          accessorKey: "gender",
-          header: "GENDER",
-          cell: (info) => render(info.getValue()),
-        },
-
-        {
-          accessorKey: "nonoList",
-          header: "NO-NO LIST",
-          cell: (info) => renderIdListAsNames(info.getValue<number[]>()),
-        },
-
-        {
-          accessorKey: "yesyesList",
-          header: "YES-YES LIST",
-          cell: (info) => renderIdListAsNames(info.getValue<number[]>()),
-        },
-
-        {
-          accessorFn: (row) =>
-            daysOffScheduleQuery.data?.daysOffByCounselorId[
-              row.attendeeId
-            ]?.map((d) => d.format("YYYY-MM-DD")),
-          header: "Days Off",
-          cell: (info) => {
-            const dates = info.getValue<string[]>();
-            if (!dates || dates.length === 0) return render("N/A");
-            return render(
-              dates.map((d) => moment(d).format("MM-YYYY")).join(", "),
-            );
-          },
-        },
-      ];
-    }
-
-    return [];
   }, [
     selectedRole,
+    attendeeData,
     getNameFromId,
-    daysOffScheduleQuery,
-    sessionQuery.data?.startDate,
-    programAreasQuery.data,
+    daysOffByCounselorId,
+    sessionStartDate,
+    programAreas,
+    getProgramAreaName,
     sessionId,
-    setProgramCounselorAreaMutation,
+    setProgramCounselorArea,
+    notifyError,
     canEdit,
   ]);
 
@@ -331,24 +331,53 @@ export default function AttendeesTable({
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
+    // Would jump back to the first page whenever attendees refetch, e.g. after editing one. Filters reset the page themselves.
+    autoResetPageIndex: false,
   });
 
+  const resetPage = () => setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+
+  // The last page can disappear when attendees are removed
+  const pageCount = Math.max(table.getPageCount(), 1);
+  if (pagination.pageIndex >= pageCount) {
+    setPagination((prev) => ({ ...prev, pageIndex: pageCount - 1 }));
+  }
+
   const handleClearFilters = () => {
-    setSelectedRole("CAMPER");
+    setSelectedRole(DEFAULT_ROLE);
     setSortNameOption(null);
     setGlobalFilter("");
+    resetPage();
   };
 
   const filtersActive =
-    !!selectedRole || !!sortNameOption || !!table.getState().globalFilter;
+    selectedRole !== DEFAULT_ROLE || !!sortNameOption || !!globalFilter;
 
-  if (isLoading) {
+  if (isPending) {
     return <LoadingPage />;
   }
 
-  if (isError) {
-    return <p>Error loading attendees.</p>;
+  // A failed refetch keeps showing the attendees already loaded
+  if (isError && !attendeeData) {
+    return (
+      <PageContainer>
+        <Alert color="error" title="Failed to load attendees">
+          <div className="flex flex-col items-start gap-sm">
+            <Text>Check your connection and try again.</Text>
+            <Button onClick={() => refetch()} loading={isFetching}>
+              Try Again
+            </Button>
+          </div>
+        </Alert>
+      </PageContainer>
+    );
   }
+
+  const detailsFailedToLoad =
+    sessionQuery.isError ||
+    daysOffScheduleQuery.isError ||
+    programAreasQuery.isError;
+  const rows = table.getRowModel().rows;
 
   return (
     <PageContainer>
@@ -375,7 +404,10 @@ export default function AttendeesTable({
               <TextInput
                 placeholder="Search directory..."
                 value={globalFilter}
-                onChange={(e) => setGlobalFilter(e.target.value)}
+                onChange={(e) => {
+                  setGlobalFilter(e.target.value);
+                  resetPage();
+                }}
                 classNames={{
                   input:
                     "w-[342px] bg-white! border! border-neutral-4! text-neutral-7",
@@ -386,11 +418,14 @@ export default function AttendeesTable({
               <Flex gap="sm" direction="row">
                 <Radio.Group
                   value={selectedRole}
-                  onChange={(value) => setSelectedRole(value)}
+                  onChange={(value) => {
+                    setSelectedRole(value);
+                    resetPage();
+                  }}
                   name="role-group"
                 >
                   <Flex direction="row" gap="sm">
-                    {["CAMPER", "STAFF", "ADMIN"].map((role) => (
+                    {ATTENDEE_ROLES.map((role) => (
                       <Radio
                         key={role}
                         value={role}
@@ -403,7 +438,10 @@ export default function AttendeesTable({
 
               <Select
                 value={sortNameOption}
-                onChange={(v) => setSortNameOption(v)}
+                onChange={(v) => {
+                  setSortNameOption(v);
+                  resetPage();
+                }}
                 placeholder="Sort By:"
                 data={[
                   { value: "firstNameAZ", label: "First Name (A → Z)" },
@@ -423,6 +461,13 @@ export default function AttendeesTable({
                 </Button>
               )}
             </Flex>
+
+            {detailsFailedToLoad && (
+              <Alert color="warning" mb="md">
+                Some attendee details couldn&apos;t be loaded, so parts of this
+                table may be missing. Refresh the page to try again.
+              </Alert>
+            )}
 
             <ScrollArea>
               <Table
@@ -449,7 +494,19 @@ export default function AttendeesTable({
                 </thead>
 
                 <tbody>
-                  {table.getRowModel().rows.map((row) => (
+                  {rows.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={table.getVisibleLeafColumns().length}
+                        className="text-center border border-black p-md bg-white"
+                      >
+                        {globalFilter
+                          ? `No ${getPluralRole(selectedRole).toLowerCase()} match your search.`
+                          : `No ${getPluralRole(selectedRole).toLowerCase()} in this session yet.`}
+                      </td>
+                    </tr>
+                  )}
+                  {rows.map((row) => (
                     <tr key={row.id}>
                       {row.getVisibleCells().map((cell) => (
                         <td
@@ -482,8 +539,7 @@ export default function AttendeesTable({
             </Button>
 
             <Text>
-              Page {table.getState().pagination.pageIndex + 1} of{" "}
-              {table.getPageCount()}
+              Page {pagination.pageIndex + 1} of {pageCount}
             </Text>
 
             <Button

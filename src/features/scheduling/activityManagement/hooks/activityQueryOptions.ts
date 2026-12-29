@@ -12,15 +12,16 @@ type ActivityIdentifier = {
 }
 
 // A missing published copy is handled before any activity is rendered, so there's always a schedule here
-const selectActivityFactory = memoize((ids: Pick<ActivityIdentifier, "blockId" | "activityId">) => (sectionSchedule: SectionSchedule | null) => {
+// Memoized on the IDs themselves (not an object holding them) so the same selector is reused across renders
+const selectActivityFactory = memoize((blockId: UUIDV4, activityId: UUIDV4) => (sectionSchedule: SectionSchedule | null) => {
   if (!sectionSchedule) throw Error("Schedule not found");
-  return sectionSchedule.blocks[ids.blockId]?.activities[ids.activityId];
+  return sectionSchedule.blocks[blockId]?.activities[activityId];
 }, { maxSize: 100 });
 
 export default function activityQueryOptions(ids: ActivityIdentifier, version: ScheduleVersion = "draft") {
   const { sessionId, sectionId, blockId, activityId } = ids;
   return queryOptions({
     ...sectionScheduleQueryOptions(sessionId, sectionId, version),
-    select: selectActivityFactory({ blockId, activityId })
+    select: selectActivityFactory(blockId, activityId)
   })
 }

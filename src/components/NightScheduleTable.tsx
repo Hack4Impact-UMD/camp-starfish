@@ -10,10 +10,10 @@ import {
   NightSchedule,
   Attendee,
   NightSchedulePosition,
-  StaffAttendee,
   Session,
   DaysOffSchedule,
   Bunk,
+  StaffAttendee,
 } from "@/types/sessions/sessionTypes";
 import { getFullName } from "@/types/people/personUtils";
 import moment, { Moment } from "moment";
@@ -33,6 +33,8 @@ import { getDayNumOfSession } from "@/types/sessions/sessionUtils";
 import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import { UUIDV4 } from "@/types/utils/idTypes";
 import useBunkList from "@/hooks/bunks/useBunkList";
+import { toRecord } from "@/utils/data/toRecord";
+import { isStaffAttendee } from "@/types/sessions/sessionTypeGuards";
 
 interface NightScheduleTableProps {
   sessionId: string;
@@ -107,11 +109,11 @@ interface NightScheduleTableRow {
 function NightScheduleTableContent(props: NightScheduleTableContentProps) {
   const { daysOffSchedule, session, attendees, nightShifts, bunks } = props;
 
-  const { staffById, staffByBunk } = useMemo(() => {
+  const { attendeesById, staffByBunk } = useMemo(() => {
     const staff = attendees.filter((att: Attendee) => att.role === "STAFF");
-    const staffById = getAttendeesById(staff);
+    const attendeesById = getAttendeesById(attendees);
     const staffByBunk = groupAttendeesByBunk(staff);
-    return { staffById, staffByBunk };
+    return { attendeesById, staffByBunk };
   }, [attendees]);
 
   const getStaffForPosition = useCallback(
@@ -121,19 +123,16 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
       position: NightScheduleTablePosition,
     ): StaffAttendee[] => {
       const bunkData = nightShift.bunks[bunkId];
+      const toAttendees = (ids: number[]) => ids.map((id) => attendeesById[id]).filter((attendee) => attendee !== undefined && isStaffAttendee(attendee));
 
       const date = nightShift.date;
 
       switch (position) {
         case "NIGHT-BUNK-DUTY": {
-          return bunkData["NIGHT-BUNK-DUTY"].map(
-            (staffId) => staffById[staffId],
-          );
+          return toAttendees(bunkData["NIGHT-BUNK-DUTY"]);
         }
         case "COUNSELOR-ON-DUTY": {
-          return bunkData["COUNSELOR-ON-DUTY"].map(
-            (staffId) => staffById[staffId],
-          );
+          return toAttendees(bunkData["COUNSELOR-ON-DUTY"]);
         }
         case "DAY OFF": {
           const staffInBunk: number[] = Array.from(
@@ -144,7 +143,7 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
               (dayOff) => dayOff.isSame(date, "day"),
             );
           });
-          return staffOff.map((staffId: number) => staffById[staffId]);
+          return toAttendees(staffOff);
         }
         case "ROVER": {
           const allStaffInBunk: number[] = Array.from(
@@ -166,13 +165,13 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
             return true;
           });
 
-          return roverStaff.map((staffId: number) => staffById[staffId]);
+          return toAttendees(roverStaff);
         }
         default:
           return [];
       }
     },
-    [staffByBunk, staffById, daysOffSchedule.daysOffByCounselorId],
+    [staffByBunk, attendeesById, daysOffSchedule.daysOffByCounselorId],
   );
 
   const data: NightScheduleTableRow[] = useMemo(() => {

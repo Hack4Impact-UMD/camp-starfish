@@ -2,8 +2,9 @@ import { Session } from "@/types/sessions/sessionTypes";
 import { Flex, Title, Text, Tabs, Anchor } from "@mantine/core";
 import moment from "moment";
 import PageContainer from "@/components/PageContainer";
-import { MdCalendarMonth, MdPeople } from "react-icons/md";
+import { MdBeachAccess, MdCalendarMonth, MdPeople } from "react-icons/md";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/features/auth/useAuth";
 
 interface SessionLayoutProps {
   session: Session;
@@ -12,6 +13,9 @@ interface SessionLayoutProps {
 
 export default function SessionLayout(props: SessionLayoutProps) {
   const { session, children } = props;
+
+  // Only ADMINs manage days off; the route itself is gated too
+  const { role } = useAuth();
 
   const pathSegments = usePathname().split('/');
   const tabName = pathSegments[pathSegments.length - 1];
@@ -58,6 +62,17 @@ export default function SessionLayout(props: SessionLayoutProps) {
           >
             Attendees
           </Tabs.Tab>
+          {role === "ADMIN" && (
+            <Tabs.Tab
+              value="days-off"
+              leftSection={<MdBeachAccess />}
+              renderRoot={(props) => (
+                <Anchor href={sessionTabLink("days-off")} {...props} />
+              )}
+            >
+              Days Off
+            </Tabs.Tab>
+          )}
         </Tabs.List>
       </Tabs>
       <div className="flex flex-row w-full gap-lg">{children}</div>

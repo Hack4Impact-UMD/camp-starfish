@@ -5,7 +5,6 @@ import {
   Button,
   Group,
   Title,
-  Menu,
   ActionIcon,
   Tooltip,
   Alert,
@@ -66,27 +65,22 @@ export default function SessionsPage() {
         {isAdmin && (
           <Group gap="sm">
             <Tooltip label="Toggle Edit Mode">
-              <ActionIcon onClick={() => setEditMode((prev) => !prev)}>
+              <ActionIcon
+                onClick={() => setEditMode((prev) => !prev)}
+                aria-label="Toggle Edit Mode"
+                aria-pressed={editMode}
+              >
                 {editMode ? <MdCheck size={30} /> : <MdEdit size={30} />}
               </ActionIcon>
             </Tooltip>
 
-            <Menu>
-              <Menu.Target>
-                <Button color="green" rightSection={<MdAdd size={30} />}>
-                  Create Session
-                </Button>
-              </Menu.Target>
-
-              <Menu.Dropdown>
-                <Menu.Item onClick={openCreateSessionModal}>
-                  Standard Session
-                </Menu.Item>
-                <Menu.Item onClick={openCreateSessionModal}>
-                  Customized Session
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
+            <Button
+              color="green"
+              rightSection={<MdAdd size={30} />}
+              onClick={openCreateSessionModal}
+            >
+              Create Session
+            </Button>
           </Group>
         )}
       </Group>

@@ -9,6 +9,11 @@ export const ACTIVITY_CAMPER_LIMITS = {
 /** Staffing should stay within one person of a 1:1 counselor-to-camper ratio. */
 export const MAX_STAFFING_IMBALANCE = 1;
 
+/**
+ * Document IDs of the program areas that generation and validation treat specially.
+ * Existing activities and program areas are stored under these IDs, so don't change them.
+ * The areas themselves are described in `@/features/programAreas/requiredProgramAreas`.
+ */
 export const SWIM_PROGRAM_AREA_ID = "WF";
 export const OCP_CHAT_PROGRAM_AREA_ID = "OCP";
 

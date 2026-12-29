@@ -79,7 +79,8 @@ export default function DownloadDaySchedulePDFButton(
     freeplayQuery.status === "pending" ||
     sectionQuery.status === "pending" ||
     scheduleQuery.status === "pending" ||
-    (isBundleSectionSchedule(scheduleQuery.data) &&
+    // Without program areas to load, the query is disabled and stays pending
+    (programAreaIds.length > 0 &&
       programAreasQuery.status === "pending")
     || bunksQuery.status === "pending"
   ) {
@@ -101,7 +102,7 @@ interface DownloadDaySchedulePDFButtonContentProps {
   attendees: Attendee[];
   section: Section;
   schedule: SectionSchedule;
-  freeplay: Freeplay;
+  freeplay: Freeplay | null;
   programAreas?: ProgramArea[];
   bunks: Bunk[];
 }

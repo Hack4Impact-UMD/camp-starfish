@@ -9,7 +9,7 @@ import { flattenFirestoreInfiniteData } from "../utils";
 export function programAreaListQueryOptions(firestoreQueryOptions: FirestoreQueryOptions<ProgramAreaDoc> = {}) {
   return infiniteQueryOptions({
     queryKey: ['programAreas', firestoreQueryOptions],
-    queryFn: async ({ pageParam, client }) => {
+    queryFn: async ({ pageParam, client, signal }) => {
       const updatedQueryOptions = firestoreQueryOptions ? { ...firestoreQueryOptions } : {};
       if (pageParam) {
         if (pageParam.direction === 'next') {
@@ -21,7 +21,8 @@ export function programAreaListQueryOptions(firestoreQueryOptions: FirestoreQuer
         }
       }
       const programAreasPage = await listProgramAreaDocs(updatedQueryOptions);
-      programAreasPage.docs.forEach((programArea: ProgramArea) => client.setQueryData(['programAreas', programArea.id], programArea));
+      // A cancelled request may be older than the data that's cached by now
+      if (!signal.aborted) programAreasPage.docs.forEach((programArea: ProgramArea) => client.setQueryData(['programAreas', programArea.id], programArea));
       return programAreasPage;
     },
     initialPageParam: undefined as TanstackQueryFirestorePageParam<ProgramAreaDoc> | undefined,

@@ -199,7 +199,8 @@ export function UploadPeopleCsvModal() {
       <Dropzone
         onDrop={handleFileSelect}
         maxFiles={1}
-        accept={["text/csv"]}
+        // Windows often reports CSV files exported from Excel as application/vnd.ms-excel
+        accept={{ "text/csv": [".csv"], "application/vnd.ms-excel": [".csv"] }}
         maxSize={MBToBytes(5)}
       >
         <MdOutlineFileUpload size={60} />

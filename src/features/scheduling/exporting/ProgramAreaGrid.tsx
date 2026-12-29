@@ -5,6 +5,7 @@ import {
   ProgramArea,
   BundleSectionSchedule,
 } from "@/types/scheduling/schedulingTypes";
+import { groupBy } from "@/utils/data/groupBy";
 import { toRecord } from "@/utils/data/toRecord";
 import { getBlockIndexFromNum, getBlocksInOrder } from "@/types/scheduling/schedulingUtils";
 
@@ -117,10 +118,15 @@ export default function ProgramAreaGrid({
   programAreas,
   sectionName,
 }: ProgramAreaGridProps) {
-  const sortedProgramAreaIds = programAreas
-    .map((area) => area.id)
-    .sort((a, b) => a.localeCompare(b));
-  const programAreasById = toRecord(programAreas, (a) => a.id);
+  // Taken from the schedule, so activities whose area has no document still get a column
+  const sortedProgramAreaIds = [
+    ...new Set(
+      Object.values(schedule.blocks).flatMap((block) =>
+        Object.values(block.activities).map((a) => a.programAreaId),
+      ),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+  const programAreasById: Partial<Record<string, ProgramArea>> = toRecord(programAreas, (a) => a.id);
 
   const blocks = getBlocksInOrder(schedule.blocks);
 
@@ -132,9 +138,10 @@ export default function ProgramAreaGrid({
   }
 
   // Helper function to render activity text
-  const renderActivityText = (activity: BundleActivity) => {
+  const renderActivityText = (activity: BundleActivity, key: number) => {
     return (
       <View
+        key={key}
         style={{
           marginBottom: 0,
           width: "100%",
@@ -152,7 +159,7 @@ export default function ProgramAreaGrid({
   };
 
   // Helper function to render a single table
-  const renderTable = (areas: ProgramArea[], tableIndex: number) => (
+  const renderTable = (areaIds: string[], tableIndex: number) => (
     <View
       key={tableIndex}
       style={[
@@ -166,16 +173,19 @@ export default function ProgramAreaGrid({
           <View style={[styles.blockCell, styles.headerCell]}>
             <Text>BLOCKS</Text>
           </View>
-          {areas.map((area) => (
-            <View key={area.id} style={[styles.cell, styles.headerCell]}>
-              <Text>{`${area.name} (${area.id})`}</Text>
-            </View>
-          ))}
+          {areaIds.map((areaId) => {
+            const areaName = programAreasById[areaId]?.name;
+            return (
+              <View key={areaId} style={[styles.cell, styles.headerCell]}>
+                <Text>{areaName ? `${areaName} (${areaId})` : areaId}</Text>
+              </View>
+            );
+          })}
         </View>
 
         {/* Table Rows */}
         {blocks.map(([blockId, block], i) => {
-          const blockActivitiesByProgramArea = toRecord(
+          const blockActivitiesByProgramArea = groupBy(
             Object.values(block.activities),
             (a) => a.programAreaId,
           );
@@ -188,14 +198,14 @@ export default function ProgramAreaGrid({
               </View>
 
               {/* Area Cells */}
-              {areas.map((area) => {
-                const activity = blockActivitiesByProgramArea[area.id];
+              {areaIds.map((areaId) => {
+                const activities = blockActivitiesByProgramArea[areaId] ?? [];
                 return (
                   <View
-                    key={`${blockId}-${area.id}`}
-                    style={activity ? styles.cell : [styles.cell, styles.emptyCell]}
+                    key={`${blockId}-${areaId}`}
+                    style={activities.length > 0 ? styles.cell : [styles.cell, styles.emptyCell]}
                   >
-                    {activity && renderActivityText(activity)}
+                    {activities.map(renderActivityText)}
                   </View>
                 );
               })}
@@ -209,12 +219,7 @@ export default function ProgramAreaGrid({
   return (
     <View style={styles.page}>
       <Text style={styles.title}>{sectionName} Program Area Grid</Text>
-      {areaChunks.map((areas, index) =>
-        renderTable(
-          areas.map((a) => programAreasById[a]),
-          index,
-        ),
-      )}
+      {areaChunks.map(renderTable)}
     </View>
   );
 }

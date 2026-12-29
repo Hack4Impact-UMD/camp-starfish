@@ -27,8 +27,6 @@ import {
   ActionIcon,
   Flex,
   UnstyledButton,
-  Breadcrumbs,
-  Anchor,
   Tooltip,
 } from "@mantine/core";
 import {
@@ -142,22 +140,13 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
 
   return (
     <PageContainer>
-      <div className="flex flex-col gap-xs">
-        <Breadcrumbs separator=">>">
-          {[{ title: "PEOPLE", href: "/people" }].map((breadcrumb) => (
-            <Anchor href={breadcrumb.href} key={breadcrumb.title}>
-              <Title order={6}>{breadcrumb.title}</Title>
-            </Anchor>
-          ))}
-        </Breadcrumbs>
-        <div className="flex items-center justify-between">
-          <Title order={1}>People</Title>
-          <Tooltip label="Upload People CSV">
-            <ActionIcon color="aqua" onClick={() => openUploadPeopleCsvModal()}>
-              <MdUploadFile size={30} />
-            </ActionIcon>
-          </Tooltip>
-        </div>
+      <div className="flex items-center justify-between">
+        <Title order={1}>People</Title>
+        <Tooltip label="Upload People CSV">
+          <ActionIcon color="aqua" onClick={() => openUploadPeopleCsvModal()}>
+            <MdUploadFile size={30} />
+          </ActionIcon>
+        </Tooltip>
       </div>
       <Paper withBorder radius="lg" shadow="xs" p="lg">
         <Flex

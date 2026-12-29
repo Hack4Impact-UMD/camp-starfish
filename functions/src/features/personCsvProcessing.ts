@@ -1,11 +1,60 @@
 import { Role } from "@/types/people/personTypes";
 import { HttpsError, onCall } from "firebase-functions/https"
-import { ProcessCamperCsvRequest } from "@/features/personManagement/useProcessCamperCsv";
-import { ProcessCounselorCsvRequest } from "@/features/personManagement/useProcessCounselorCsv";
 import { adminDb } from "../config/firebaseAdminConfig";
 import { batchGetPersonDocs, createPersonDoc } from "../data/firestore/people";
 import { Timestamp } from "firebase-admin/firestore";
 import moment from "moment";
+import { z } from "zod";
+
+const NameSchema = z.object({
+  firstName: z.string().min(1),
+  preferredName: z.string().optional(),
+  middleName: z.string().optional(),
+  lastName: z.string().min(1),
+});
+const GenderSchema = z.enum(["Male", "Female", "Other"]);
+const DateOfBirthSchema = z.string().refine(value => moment(value).isValid(), "Invalid date of birth");
+
+const ProcessCamperCsvRequestSchema = z.object({
+  campers: z.array(z.object({
+    id: z.number().int().positive(),
+    name: NameSchema,
+    gender: GenderSchema,
+    dateOfBirth: DateOfBirthSchema,
+  })),
+});
+
+const ProcessCounselorCsvRequestSchema = z.object({
+  counselors: z.array(z.object({
+    id: z.number().int().positive(),
+    name: NameSchema,
+    email: z.string().email(),
+    role: z.enum(["STAFF", "ADMIN"]),
+    gender: GenderSchema,
+    dateOfBirth: DateOfBirthSchema,
+  })),
+});
+
+/** The client sends the request as a JSON string. */
+function parseRequest<T extends z.ZodTypeAny>(data: unknown, schema: T): z.infer<T> {
+  let json: unknown;
+  try {
+    json = typeof data === "string" ? JSON.parse(data) : data;
+  } catch {
+    throw new HttpsError("invalid-argument", "Invalid request");
+  }
+  const result = schema.safeParse(json);
+  if (!result.success) {
+    throw new HttpsError("invalid-argument", "Invalid request: " + result.error.message);
+  }
+  return result.data;
+}
+
+/** Keeps the first row for each ID, so a repeated ID in the CSV doesn't make the whole upload fail. */
+function uniqueById<T extends { id: number }>(rows: T[]): T[] {
+  const seen = new Set<number>();
+  return rows.filter(row => !seen.has(row.id) && !!seen.add(row.id));
+}
 
 export const processCamperCsv = onCall(async (req) => {
   const role: Role | undefined = req.auth?.token.role;
@@ -13,19 +62,13 @@ export const processCamperCsv = onCall(async (req) => {
     throw new HttpsError("permission-denied", "You do not have permission to create new people.");
   }
 
-  const input = JSON.parse(req.data) as ProcessCamperCsvRequest;
-  const campers = input.campers.map(camper => ({
-    ...camper,
-    dateOfBirth: moment(camper.dateOfBirth)
-  }));
+  const campers = uniqueById(parseRequest(req.data, ProcessCamperCsvRequestSchema).campers);
 
   await adminDb.runTransaction(async (transaction) => {
-    const allIds: number[] = campers.map(camper => camper.id);
-    const existingPeople = await batchGetPersonDocs(allIds);
-
+    const existingPeople = await batchGetPersonDocs(campers.map(camper => camper.id), transaction);
     const newCampers = campers.filter((camper) => existingPeople.every(person => person.id !== camper.id));
 
-    const camperPromises = newCampers.map((camper) => {
+    await Promise.all(newCampers.map((camper) => {
       const { id, ...camperDoc } = camper;
       return createPersonDoc(id, {
         ...camperDoc,
@@ -33,8 +76,7 @@ export const processCamperCsv = onCall(async (req) => {
         role: "CAMPER",
         nonoListIds: [],
       }, transaction);
-    });
-    await Promise.all(camperPromises);
+    }));
   });
 });
 
@@ -44,30 +86,17 @@ export const processCounselorCsv = onCall(async (req) => {
     throw new HttpsError("permission-denied", "You do not have permission to create new people.");
   }
 
-  const counselors = (JSON.parse(req.data) as ProcessCounselorCsvRequest).counselors.map(counselor => ({
-    ...counselor,
-    dateOfBirth: moment(counselor.dateOfBirth)
-  }));
+  const counselors = uniqueById(parseRequest(req.data, ProcessCounselorCsvRequestSchema).counselors);
+
   await adminDb.runTransaction(async (transaction) => {
-    const allIds: number[] = counselors.map(counselor => counselor.id);
-    const existingCounselors = await batchGetPersonDocs(allIds);
+    const existingCounselors = await batchGetPersonDocs(counselors.map(counselor => counselor.id), transaction);
     const newCounselors = counselors.filter(counselor => !existingCounselors.some(person => person.id === counselor.id));
-    const promises = newCounselors.map(counselor => {
+    await Promise.all(newCounselors.map(counselor => {
       const { id, ...counselorDoc } = counselor;
-      // @ts-expect-error - TypeScript limitation
-      return createPersonDoc(id, counselorDoc.role === "STAFF" ? {
-        ...counselorDoc,
-        dateOfBirth: Timestamp.fromDate(moment(counselorDoc.dateOfBirth).toDate()),
-        nonoListIds: [],
-        yesyesListIds: []
-      } : {
-        ...counselorDoc,
-        dateOfBirth: Timestamp.fromDate(moment(counselorDoc.dateOfBirth).toDate()),
-        nonoListIds: [],
-        yesyesListIds: [],
-        isSuperAdmin: false
-      }, transaction);
-    });
-    await Promise.all(promises);
+      const dateOfBirth = Timestamp.fromDate(moment(counselorDoc.dateOfBirth).toDate());
+      return counselorDoc.role === "STAFF"
+        ? createPersonDoc(id, { ...counselorDoc, role: "STAFF", dateOfBirth, nonoListIds: [], yesyesListIds: [] }, transaction)
+        : createPersonDoc(id, { ...counselorDoc, role: "ADMIN", dateOfBirth, nonoListIds: [], yesyesListIds: [], isSuperAdmin: false }, transaction);
+    }));
   })
 });
