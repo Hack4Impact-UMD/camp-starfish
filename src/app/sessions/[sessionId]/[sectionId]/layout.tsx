@@ -1,6 +1,6 @@
 "use client";
 
-import SectionPage from "@/components/SectionPage";
+import SectionLayout from "@/components/SectionLayout";
 import { Params } from "next/dist/server/request/params";
 import { useParams } from "next/navigation";
 
@@ -13,15 +13,15 @@ interface SectionRouteProps {
   children: React.ReactNode;
 }
 
-export default function SectionLayout(props: SectionRouteProps) {
+export default function SectionLayoutRoute(props: SectionRouteProps) {
   const { children } = props;
 
   const params = useParams<SectionRouteParams>();
   const { sessionId, sectionId } = params;
 
   return (
-    <SectionPage sessionId={sessionId} sectionId={sectionId}>
+    <SectionLayout sessionId={sessionId} sectionId={sectionId}>
       {children}
-    </SectionPage>
+    </SectionLayout>
   );
 }
