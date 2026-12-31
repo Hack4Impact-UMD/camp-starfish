@@ -25,29 +25,37 @@ function fromFirestore(snapshot: DocumentSnapshot<ProgramAreaDoc, ProgramAreaDoc
   }
 }
 
+function programAreaDocRef(programAreaId: string) {
+  return doc(db, RootLevelCollection.PROGRAM_AREAS, programAreaId) as DocumentReference<ProgramAreaDoc, ProgramAreaDoc>;
+}
+
+function programAreaCollectionRef() {
+  return collection(db, RootLevelCollection.PROGRAM_AREAS) as CollectionReference<ProgramAreaDoc, ProgramAreaDoc>;
+}
+
 export async function getProgramAreaDoc(id: string, transaction?: Transaction): Promise<ProgramArea> {
-  const snapshot = await getDoc<ProgramAreaDoc>(doc(db, RootLevelCollection.PROGRAM_AREAS, id) as DocumentReference<ProgramAreaDoc, ProgramAreaDoc>, transaction);
+  const snapshot = await getDoc<ProgramAreaDoc>(programAreaDocRef(id), transaction);
   return fromFirestore(snapshot);
 };
 
 export async function batchGetProgramAreaDocs(ids: string[]): Promise<ProgramArea[]> {
-  const snapshots = await batchGetDocs<ProgramAreaDoc>(collection(db, RootLevelCollection.PROGRAM_AREAS) as CollectionReference<ProgramAreaDoc, ProgramAreaDoc>, ids);
+  const snapshots = await batchGetDocs<ProgramAreaDoc>(programAreaCollectionRef(), ids);
   return snapshots.map(fromFirestore);
 }
 
-export async function listProgramAreaDocs(firestoreQueryOptions: FirestoreQueryOptions<ProgramAreaDoc> = {}): Promise<PaginatedQueryResponse<ProgramArea, ProgramAreaDoc>> {
-  const snapshots = await executeQuery<ProgramAreaDoc>(collection(db, RootLevelCollection.PROGRAM_AREAS) as CollectionReference<ProgramAreaDoc, ProgramAreaDoc>, firestoreQueryOptions);
+export async function listProgramAreaDocs(queryOptions: FirestoreQueryOptions<ProgramAreaDoc> = {}): Promise<PaginatedQueryResponse<ProgramArea, ProgramAreaDoc>> {
+  const snapshots = await executeQuery<ProgramAreaDoc>(programAreaCollectionRef(), queryOptions);
   return mapSnapshotsToPaginatedQueryResult(snapshots, fromFirestore);
 }
 
-export async function createProgramAreaDoc(id: string, programArea: WithFieldValue<ProgramAreaDoc>, instance?: Transaction | WriteBatch): Promise<void> {
-  await setDoc<ProgramAreaDoc>(doc(db, RootLevelCollection.PROGRAM_AREAS, id) as DocumentReference<ProgramAreaDoc, ProgramAreaDoc>, programArea, { instance });
+export async function setProgramAreaDoc(id: string, programArea: WithFieldValue<ProgramAreaDoc>, instance?: Transaction | WriteBatch): Promise<void> {
+  await setDoc<ProgramAreaDoc>(programAreaDocRef(id), programArea, { instance });
 }
 
 export async function updateProgramAreaDoc(id: string, updates: UpdateData<ProgramAreaDoc>, instance?: Transaction | WriteBatch): Promise<void> {
-  await updateDoc<ProgramAreaDoc>(doc(db, RootLevelCollection.PROGRAM_AREAS, id) as DocumentReference<ProgramAreaDoc, ProgramAreaDoc>, updates, instance);
+  await updateDoc<ProgramAreaDoc>(programAreaDocRef(id), updates, instance);
 }
 
 export async function deleteProgramAreaDoc(id: string, instance?: Transaction | WriteBatch): Promise<void> {
-  await deleteDoc<ProgramAreaDoc>(doc(db, RootLevelCollection.PROGRAM_AREAS, id) as DocumentReference<ProgramAreaDoc, ProgramAreaDoc>, instance);
+  await deleteDoc<ProgramAreaDoc>(programAreaDocRef(id), instance);
 }

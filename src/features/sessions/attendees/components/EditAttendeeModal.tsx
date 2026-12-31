@@ -1,4 +1,4 @@
-import { Button, Checkbox, NumberInput, Select, Text } from "@mantine/core";
+import { Button, Checkbox, Select, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { useState } from "react";
 import useUpdateAttendee from "@/hooks/attendees/useUpdateAttendee";
@@ -11,6 +11,10 @@ import {
   StaffAttendee,
   SWIM_LEVELS,
 } from "@/types/sessions/sessionTypes";
+import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
+import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
+import { toRecord } from "@/utils/data/toRecord";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
 const EDIT_ATTENDEE_MODAL_ID = "edit-attendee";
 
@@ -24,7 +28,12 @@ function EditAttendeeModal(props: EditAttendeeModalProps) {
   const { attendee, attendees } = props;
   const isCamper = attendee.role === "CAMPER";
 
-  const [bunk, setBunk] = useState<number | string>(attendee.bunk);
+  // @ts-expect-error - session.id will never be undefined
+  const bunksQuery = useSuspenseInfiniteQuery(bunkListQueryOptions(session.id));
+  const bunks = bunksQuery.data;
+  const bunksById = toRecord(bunks, bunk => bunk.bunkId);
+
+  const [bunkId, setBunkId] = useState<UUIDV4 | null>(attendee.bunkId);
   const [ageGroup, setAgeGroup] = useState<string | null>(
     isCamper ? attendee.ageGroup : null,
   );
@@ -41,7 +50,7 @@ function EditAttendeeModal(props: EditAttendeeModalProps) {
     sessionId: attendee.sessionId,
     attendeeId: attendee.attendeeId,
     role: attendee.role,
-    bunk,
+    bunkId,
     ...(isCamper
       ? { ageGroup, level: Number(level) }
       : { isLeadBunkCounselor: isLead }),
@@ -52,13 +61,13 @@ function EditAttendeeModal(props: EditAttendeeModalProps) {
         (other) =>
           other.role === "STAFF" &&
           other.attendeeId !== attendee.attendeeId &&
-          other.bunk === bunk &&
+          other.bunkId === bunkId &&
           other.isLeadBunkCounselor,
       )
     : undefined;
 
   const hasMoved =
-    bunk !== attendee.bunk || (isCamper && ageGroup !== attendee.ageGroup);
+    bunkId !== attendee.bunkId || (isCamper && ageGroup !== attendee.ageGroup);
 
   const handleSave = () => {
     if (!request.success) return;
@@ -70,14 +79,11 @@ function EditAttendeeModal(props: EditAttendeeModalProps) {
   return (
     <div className="flex flex-col gap-md">
       <Text>{getFullName(attendee.snapshot.name)}</Text>
-      <NumberInput
-        label="Bunk"
-        value={bunk}
-        onChange={setBunk}
-        min={1}
-        allowDecimal={false}
-        allowNegative={false}
-      />
+        <Select
+          data={bunks.sort((a, b) => a.bunkNum - b.bunkNum).map(bunk => ({ value: bunk.bunkId, label: `Bunk ${bunk.bunkNum}` }))}
+          value={bunkId}
+          onChange={(val) => setBunkId(val)}
+        />
       {isCamper ? (
         <>
           <Select
@@ -104,8 +110,7 @@ function EditAttendeeModal(props: EditAttendeeModalProps) {
       )}
       {replacedLead && (
         <Text size="sm">
-          {getFullName(replacedLead.snapshot.name)} currently leads bunk {bunk}{" "}
-          and will no longer be its lead.
+          {bunkId && `${getFullName(replacedLead.snapshot.name)} currently leads bunk ${bunksById[bunkId].bunkNum} and will no longer be its lead.`}
         </Text>
       )}
       {hasMoved && (

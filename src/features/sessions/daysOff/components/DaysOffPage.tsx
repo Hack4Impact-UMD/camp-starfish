@@ -21,6 +21,7 @@ import useUnsavedChangesWarning from "@/hooks/useUnsavedChangesWarning";
 import { getFullName } from "@/types/people/personUtils";
 import { isStaffAttendee } from "@/types/sessions/sessionTypeGuards";
 import {
+  Bunk,
   CounselorAttendee,
   DaysOffSchedule,
   Session,
@@ -32,6 +33,9 @@ import { useMemo, useState } from "react";
 import { getDaysOffWarningMessage } from "@/features/sessions/daysOff/daysOffWarningMessages";
 import DaysOffTable from "@/features/sessions/daysOff/components/DaysOffTable";
 import SectionAvailabilityTable from "@/features/sessions/daysOff/components/SectionAvailabilityTable";
+import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
+import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
 interface DaysOffPageProps {
   sessionId: string;
@@ -85,9 +89,9 @@ export default function DaysOffPage(props: DaysOffPageProps) {
 }
 
 /** Admins first, then staff by bunk, each by name. */
-function compareCounselors(a: CounselorAttendee, b: CounselorAttendee): number {
+function compareCounselors(a: CounselorAttendee, b: CounselorAttendee, bunksById: Record<UUIDV4, Bunk>): number {
   const bunkOf = (counselor: CounselorAttendee) =>
-    isStaffAttendee(counselor) ? counselor.bunk : -1;
+    isStaffAttendee(counselor) ? bunksById[counselor.bunkId].bunkNum : -1;
   return (
     bunkOf(a) - bunkOf(b) ||
     getFullName(a.snapshot.name).localeCompare(getFullName(b.snapshot.name))
@@ -130,12 +134,17 @@ function DaysOffEditor(props: DaysOffEditorProps) {
   const saveMutation = useSaveDaysOffSchedule();
   const notifications = useNotifications();
 
+  // @ts-expect-error - sessionId will never be undefined
+  const bunksQuery = useSuspenseInfiniteQuery(bunkListQueryOptions(session.id));
+  const bunks = bunksQuery.data;
+  const bunksById = useMemo(() => toRecord(bunks, bunk => bunk.bunkId), [bunks]);
+
   const [draft, setDraft] = useState<DaysOffDraft | null>(null);
   useUnsavedChangesWarning(draft !== null);
 
   const sortedCounselors = useMemo(
-    () => [...counselors].sort(compareCounselors),
-    [counselors],
+    () => [...counselors].sort((a, b) => compareCounselors(a, b, bunksById)),
+    [counselors, bunksById],
   );
   const counselorsById = useMemo(
     () => toRecord(counselors, (counselor) => counselor.attendeeId),

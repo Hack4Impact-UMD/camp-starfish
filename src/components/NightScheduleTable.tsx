@@ -12,6 +12,8 @@ import {
   NightSchedulePosition,
   Session,
   DaysOffSchedule,
+  Bunk,
+  StaffAttendee,
 } from "@/types/sessions/sessionTypes";
 import { getFullName } from "@/types/people/personUtils";
 import moment, { Moment } from "moment";
@@ -29,6 +31,9 @@ import {
 import useSession from "@/hooks/sessions/useSession";
 import { getDayNumOfSession } from "@/types/sessions/sessionUtils";
 import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import useBunkList from "@/hooks/bunks/useBunkList";
+import { isStaffAttendee } from "@/types/sessions/sessionTypeGuards";
 
 interface NightScheduleTableProps {
   sessionId: string;
@@ -55,19 +60,22 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
     useAttendeeList(sessionId);
   const { data: nightShifts, status: nightShiftsStatus } =
     useNightScheduleList(sessionId);
+  const { data: bunks, status: bunksStatus } = useBunkList(sessionId);
 
   if (
     daysOffScheduleStatus === "error" ||
     sessionStatus === "error" ||
     attendeesStatus === "error" ||
-    nightShiftsStatus === "error"
+    nightShiftsStatus === "error" ||
+    bunksStatus === "error"
   ) {
     return <p>Error loading session data</p>;
   } else if (
     daysOffScheduleStatus === "pending" ||
     sessionStatus === "pending" ||
     attendeesStatus === "pending" ||
-    nightShiftsStatus === "pending"
+    nightShiftsStatus === "pending" ||
+    bunksStatus === "pending"
   ) {
     return <LoadingPage />;
   }
@@ -78,6 +86,7 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
       session={session}
       attendees={attendees}
       nightShifts={nightShifts.docs}
+      bunks={bunks}
     />
   );
 }
@@ -87,36 +96,33 @@ interface NightScheduleTableContentProps {
   session: Session;
   attendees: Attendee[];
   nightShifts: NightSchedule[];
+  bunks: Bunk[];
 }
 
 interface NightScheduleTableRow {
   date: Moment;
   position: NightScheduleTablePosition;
-  bunks: Record<number, Attendee[]>;
+  bunks: Record<UUIDV4, StaffAttendee[]>;
 }
 
 function NightScheduleTableContent(props: NightScheduleTableContentProps) {
-  const { daysOffSchedule, session, attendees, nightShifts } = props;
+  const { daysOffSchedule, session, attendees, nightShifts, bunks } = props;
 
-  const { attendeesById, staffByBunk, bunkNums } = useMemo(() => {
+  const { attendeesById, staffByBunk } = useMemo(() => {
     const staff = attendees.filter((att: Attendee) => att.role === "STAFF");
-    // Night roles can also be filled by admins, so look people up among all attendees
     const attendeesById = getAttendeesById(attendees);
     const staffByBunk = groupAttendeesByBunk(staff);
-    const bunkNums = Object.keys(staffByBunk)
-      .map((bunkNum) => Number(bunkNum))
-      .sort((a, b) => a - b);
-    return { attendeesById, staffByBunk, bunkNums };
+    return { attendeesById, staffByBunk };
   }, [attendees]);
 
   const getStaffForPosition = useCallback(
     (
       nightShift: NightSchedule,
-      bunkNum: number,
+      bunkId: UUIDV4,
       position: NightScheduleTablePosition,
-    ): Attendee[] => {
-      const bunkData = nightShift.bunks[bunkNum] ?? { "COUNSELOR-ON-DUTY": [], "NIGHT-BUNK-DUTY": [], "ROVER": [] };
-      const toAttendees = (ids: number[]) => ids.map((id) => attendeesById[id]).filter((attendee) => attendee !== undefined);
+    ): StaffAttendee[] => {
+      const bunkData = nightShift.bunks[bunkId];
+      const toAttendees = (ids: number[]) => ids.map((id) => attendeesById[id]).filter((attendee) => attendee !== undefined && isStaffAttendee(attendee));
 
       const date = nightShift.date;
 
@@ -129,7 +135,7 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
         }
         case "DAY OFF": {
           const staffInBunk: number[] = Array.from(
-            (staffByBunk[bunkNum] ?? []).map((att) => att.attendeeId),
+            staffByBunk[bunkId].map((att) => att.attendeeId) || [],
           );
           const staffOff = staffInBunk.filter((staffId: number) => {
             return daysOffSchedule.daysOffByCounselorId[staffId]?.some(
@@ -140,7 +146,7 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
         }
         case "ROVER": {
           const allStaffInBunk: number[] = Array.from(
-            (staffByBunk[bunkNum] ?? []).map((att) => att.attendeeId),
+            staffByBunk[bunkId].map((att) => att.attendeeId) || [],
           );
           const assignedStaff = new Set([
             ...bunkData["NIGHT-BUNK-DUTY"],
@@ -174,16 +180,15 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
         const row: NightScheduleTableRow = {
           date: nightShift.date,
           position: position,
-          // Keyed by bunk number, which is how the bunk columns read it
-          bunks: Object.fromEntries(
-            bunkNums.map((bunkNum) => [bunkNum, getStaffForPosition(nightShift, bunkNum, position)]),
-          ),
+          bunks: Object.fromEntries(bunks.map((bunk) =>
+            [bunk.bunkId, getStaffForPosition(nightShift, bunk.bunkId, position)],
+          )),
         };
         rows.push(row);
       });
     });
     return rows;
-  }, [nightShifts, bunkNums, getStaffForPosition]);
+  }, [nightShifts, bunks, getStaffForPosition]);
 
   const columns = useMemo<ColumnDef<NightScheduleTableRow>[]>(() => {
     const cols: ColumnDef<NightScheduleTableRow>[] = [
@@ -214,19 +219,19 @@ function NightScheduleTableContent(props: NightScheduleTableContentProps) {
       },
     ];
 
-    bunkNums.forEach((bunkNum: number) => {
+    bunks.forEach((bunk: Bunk) => {
       cols.push({
         accessorFn: (row: NightScheduleTableRow) =>
-          row.bunks[bunkNum] &&
-          row.bunks[bunkNum]
+          row.bunks[bunk.bunkId] &&
+          row.bunks[bunk.bunkId]
             .map((staff) => getFullName(staff.snapshot.name))
             .join(", "),
-        header: `BUNK ${bunkNum}`,
+        header: `BUNK ${bunk.bunkNum}`,
       });
     });
 
     return cols;
-  }, [bunkNums, session]);
+  }, [session, bunks]);
 
   const table = useReactTable({
     columns,

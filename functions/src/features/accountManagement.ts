@@ -6,7 +6,7 @@ import { adminAuth, adminDb } from "../config/firebaseAdminConfig";
 import { FieldValue, Timestamp, UpdateData } from "firebase-admin/firestore";
 import { batchGetPersonDocs, deletePersonDoc, getPersonDocById, getPersonDocIfExists, listCounselorDocsByEmail, updatePersonDoc } from "../data/firestore/people";
 import { listSessionDocs, updateSessionDoc } from "../data/firestore/sessions";
-import { removeAttendeeFromAllSessions } from "./sessions/attendeeManagement";
+import { removeAttendeeFromAllSessions } from "./sessions/attendees/attendeeManagement";
 import { PersonDoc } from "@/data/firestore/types/documents";
 import { CustomClaims } from "@/features/auth/types/clientAuthTypes";
 import { UpdatePersonRequestSchema } from "@/hooks/people/types";

@@ -13,7 +13,7 @@ function mapActivityPreferencesFromFirestore(snapshot: DocumentSnapshot<Activity
     sessionId: snapshot.ref.parent.parent!.parent.parent!.id,
     sectionId: snapshot.ref.parent.parent!.id,
     ...activityPreferencesDoc
-  }
+  } as ActivityPreferences
 }
 
 function getActivityPreferencesDocRef(sessionId: string, sectionId: string) {

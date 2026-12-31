@@ -1,3 +1,4 @@
+import { UUIDV4Schema } from "@/types/utils/idTypes";
 import { AGE_GROUPS, SWIM_LEVELS } from "@/types/sessions/sessionTypes";
 import z from "zod";
 
@@ -5,13 +6,13 @@ const CreateCamperAttendeeRequestSchema = z.object({
   attendeeId: z.number().min(1),
   role: z.literal("CAMPER"),
   ageGroup: z.enum(AGE_GROUPS),
-  bunk: z.number().int().min(1),
+  bunkId: UUIDV4Schema,
 })
 
 const CreateStaffAttendeeRequestSchema = z.object({
   attendeeId: z.number().min(1),
   role: z.literal("STAFF"),
-  bunk: z.number().int().min(1),
+  bunkId: UUIDV4Schema,
   isLeadBunkCounselor: z.boolean()
 });
 
@@ -37,7 +38,7 @@ export const UpdateCamperAttendeeRequestSchema = z.object({
   attendeeId: z.number().int().min(1),
   role: z.literal("CAMPER"),
   ageGroup: z.enum(AGE_GROUPS),
-  bunk: z.number().int().min(1),
+  bunkId: UUIDV4Schema,
   level: z.literal(SWIM_LEVELS),
 });
 
@@ -45,7 +46,7 @@ export const UpdateStaffAttendeeRequestSchema = z.object({
   sessionId: z.uuid(),
   attendeeId: z.number().int().min(1),
   role: z.literal("STAFF"),
-  bunk: z.number().int().min(1),
+  bunkId: UUIDV4Schema,
   isLeadBunkCounselor: z.boolean(),
 });
 

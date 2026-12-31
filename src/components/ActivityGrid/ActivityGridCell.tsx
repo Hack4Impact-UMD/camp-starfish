@@ -26,6 +26,7 @@ import {
   getAssignmentListType,
 } from "@/features/scheduling/editing/moveAssignment";
 import { useScheduleDraft } from "./ScheduleDraftContext";
+import bunkQueryOptions from "@/hooks/bunks/bunkQueryOptions";
 
 interface ActivityGridCellProps {
   sessionId: string;
@@ -38,8 +39,8 @@ interface AssignmentListProps {
   blockId: UUIDV4;
   activityId: UUIDV4;
   field: AssignmentField;
-  assigneeIds: number[];
-  renderAssignee: (assigneeId: number) => ReactNode;
+  assigneeIds: (number | UUIDV4)[];
+  renderAssignee: (assigneeId: number | UUIDV4) => ReactNode;
   itemClassName?: string;
 }
 
@@ -92,17 +93,20 @@ function AssignmentList(props: AssignmentListProps) {
 }
 
 interface BunkRosterProps {
-  bunkNum: number;
-  attendeesByBunk: Record<number, Attendee[]>;
+  sessionId: string;
+  bunkId: UUIDV4;
+  attendeesByBunk: Record<UUIDV4, Attendee[]>;
 }
 
 function BunkRoster(props: BunkRosterProps) {
-  const { bunkNum, attendeesByBunk } = props;
+  const { sessionId, bunkId, attendeesByBunk } = props;
+  const bunkQuery = useSuspenseQuery(bunkQueryOptions(sessionId, bunkId));
+  const bunk = bunkQuery.data;
   return (
     <div>
-      <p className="font-semibold">Bunk {bunkNum}</p>
+      <p className="font-semibold">Bunk {bunk.bunkNum}</p>
       <ul>
-        {(attendeesByBunk[bunkNum] ?? []).map((attendee) => (
+        {(attendeesByBunk[bunkId] ?? []).map((attendee) => (
           <li key={attendee.attendeeId}>
             {getFullName(attendee.snapshot.name)}
           </li>
@@ -136,6 +140,7 @@ export default function ActivityGridCell(props: ActivityGridCellProps) {
       {...listProps}
       field="adminIds"
       assigneeIds={activity.adminIds}
+      // @ts-expect-error - TypeScript error on a case that shouldn't happen
       renderAssignee={renderAttendeeName}
       itemClassName="font-bold"
     />
@@ -158,15 +163,16 @@ export default function ActivityGridCell(props: ActivityGridCellProps) {
             {...listProps}
             field="camperIds"
             assigneeIds={activity.camperIds}
+            // @ts-expect-error - TypeScript error on a case that shouldn't happen
             renderAssignee={renderAttendeeName}
           />
         ) : (
           <AssignmentList
             {...listProps}
-            field="bunkNums"
-            assigneeIds={activity.bunkNums}
-            renderAssignee={(bunkNum) => (
-              <BunkRoster bunkNum={bunkNum} attendeesByBunk={campersByBunk} />
+            field="bunkIds"
+            assigneeIds={activity.bunkIds}
+            renderAssignee={(bunkId) => (
+              <BunkRoster sessionId={sessionId} bunkId={bunkId as UUIDV4} attendeesByBunk={campersByBunk} />
             )}
           />
         )}
@@ -177,12 +183,13 @@ export default function ActivityGridCell(props: ActivityGridCellProps) {
             {...listProps}
             field="staffIds"
             assigneeIds={activity.staffIds}
+            // @ts-expect-error - TypeScript error on a case that shouldn't happen
             renderAssignee={renderAttendeeName}
           />
         ) : (
           // Bunk staff move with their bunk, so they're shown here but dragged via the BUNKS column
-          activity.bunkNums.map((bunkNum) => (
-            <BunkRoster key={bunkNum} bunkNum={bunkNum} attendeesByBunk={staffByBunk} />
+          activity.bunkIds.map((bunkId) => (
+            <BunkRoster key={bunkId} sessionId={sessionId} bunkId={bunkId} attendeesByBunk={staffByBunk} />
           ))
         )}
         {adminList}

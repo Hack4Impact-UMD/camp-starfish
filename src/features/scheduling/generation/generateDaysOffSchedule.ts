@@ -172,7 +172,7 @@ function getDayOffCosts(req: DayOffCostsRequest): number[] {
   const offIds = new Set([...groupIds, ...offThatDay.map(counselor => counselor.attendeeId)]);
 
   // Admins aren't in a bunk, so they're spread out as a team of their own
-  const teamOf = (counselor: CounselorAttendee) => isStaffAttendee(counselor) ? counselor.bunk : null;
+  const teamOf = (counselor: CounselorAttendee) => isStaffAttendee(counselor) ? counselor.bunkId : null;
   let numEmptiedBunks = 0;
   let numTeammatesOff = 0;
   for (const team of new Set(group.map(teamOf))) {
@@ -236,7 +236,7 @@ export function getDaysOffWarnings(schedule: DaysOffSchedule, context: DaysOffSc
     if (counselorIds.length > 0) warnings.push({ code: "COUNSELORS_WITHOUT_DAY_OFF", week, counselorIds });
   }
 
-  const staffByBunk = groupBy(counselors.filter(isStaffAttendee), staff => staff.bunk);
+  const staffByBunk = groupBy(counselors.filter(isStaffAttendee), staff => staff.bunkId);
   for (const day of sessionDays) {
     for (const [bunk, staff] of Object.entries(staffByBunk)) {
       if (staff.every(staffer => isOff(staffer.attendeeId, day))) {

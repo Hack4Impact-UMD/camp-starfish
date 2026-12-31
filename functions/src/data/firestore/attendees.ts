@@ -44,7 +44,7 @@ function fromFirestore(snapshot: DocumentSnapshot<AttendeeDoc, AttendeeDoc> | Qu
           nonoList: attendeeDoc.snapshot.nonoList,
           yesyesList: attendeeDoc.snapshot.yesyesList
         },
-        bunk: attendeeDoc.bunk,
+        bunkId: attendeeDoc.bunkId,
         isLeadBunkCounselor: attendeeDoc.isLeadBunkCounselor,
         programCounselorFor: attendeeDoc.programCounselorFor
       } satisfies StaffAttendee;
@@ -60,7 +60,7 @@ function fromFirestore(snapshot: DocumentSnapshot<AttendeeDoc, AttendeeDoc> | Qu
           nonoList: attendeeDoc.snapshot.nonoList,
         },
         ageGroup: attendeeDoc.ageGroup,
-        bunk: attendeeDoc.bunk,
+        bunkId: attendeeDoc.bunkId,
         isOptedOutFromSwim: attendeeDoc.isOptedOutFromSwim,
         level: attendeeDoc.level
       } satisfies CamperAttendee;

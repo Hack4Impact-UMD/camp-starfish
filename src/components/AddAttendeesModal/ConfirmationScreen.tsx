@@ -64,13 +64,13 @@ export default function ConfirmationScreen(props: ConfirmationScreenProps) {
         attendeeId: camperId,
         role: "CAMPER",
         ageGroup: validatedAdditionalCamperData[camperId].ageGroup,
-        bunk: validatedAdditionalCamperData[camperId].bunk,
+        bunkId: validatedAdditionalCamperData[camperId].bunkId,
       }));
     const createStaffAttendeeRequests: CreateStaffAttendeeRequest[] =
       staffIds.map((stafferId) => ({
         attendeeId: stafferId,
         role: "STAFF",
-        bunk: validatedAdditionalStaffData[stafferId].bunk,
+        bunkId: validatedAdditionalStaffData[stafferId].bunkId,
         isLeadBunkCounselor:
           validatedAdditionalStaffData[stafferId].isLeadBunkCounselor,
       }));

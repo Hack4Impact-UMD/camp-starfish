@@ -65,7 +65,7 @@ async function updateSection(req: UpdateSectionRequest) {
         setSectionScheduleDoc(sessionId, sectionId, getEmptySectionScheduleDoc(type), transaction),
         // The schedule is reset and the section unpublished, so STAFF must not keep seeing the old published copy
         deletePublishedSectionScheduleDoc(sessionId, sectionId, transaction),
-        setActivityPreferencesDoc(sessionId, sectionId, getEmptyActivityPreferencesDoc(), transaction)
+        setActivityPreferencesDoc(sessionId, sectionId, getEmptyActivityPreferencesDoc(type), transaction)
       ]);
     }
   });
