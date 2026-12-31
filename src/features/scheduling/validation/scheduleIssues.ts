@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AGE_GROUPS } from "@/types/sessions/sessionTypes";
+import { AGE_GROUPS, Bunk } from "@/types/sessions/sessionTypes";
 import { NIGHT_SCHEDULE_POSITIONS } from "@/types/sessions/nightScheduleUtils";
 import { UUIDV4Schema } from "@/types/utils/idTypes";
 
@@ -111,22 +111,25 @@ export type ScheduleIssueSeverity = (typeof SCHEDULE_ISSUE_SEVERITIES)[number];
 export type ScheduleIssue = z.input<typeof scheduleIssueSchema>;
 export type ScheduleValidationResult = z.output<typeof scheduleValidationResultSchema>;
 
-export function toScheduleValidationResult(issues: ScheduleIssue[]): ScheduleValidationResult {
-  const sorted = [...issues].sort(compareIssues);
+/** Pass the bunks to list the issues by bunk number, since bunk IDs are in no particular order. */
+export function toScheduleValidationResult(issues: ScheduleIssue[], bunks: Bunk[] = []): ScheduleValidationResult {
+  const bunkNums = new Map<string, number>(bunks.map((bunk) => [bunk.bunkId, bunk.bunkNum]));
+  const sorted = [...issues].sort((a, b) => compareIssues(a, b, bunkNums));
 
   return scheduleValidationResultSchema.parse({ issues: sorted });
 }
 
-function compareIssues(a: ScheduleIssue, b: ScheduleIssue): number {
+function compareIssues(a: ScheduleIssue, b: ScheduleIssue, bunkNums: Map<string, number>): number {
+  const bunkKey = ({ bunkId }: ScheduleIssue) => bunkId ? bunkNums.get(bunkId) ?? Number.MAX_SAFE_INTEGER : -1;
   return [
     a.blockId ?? "",
     a.date ?? "",
-    a.bunkId ?? "",
+    bunkKey(a),
     a.activityId ?? "",
     a.code,
     a.attendeeId ?? -1,
     a.message,
   ]
     .join("\u0000")
-    .localeCompare([ b.blockId ?? "", b.date ?? "", b.bunkId ?? "", b.activityId ?? "", b.code, b.attendeeId ?? -1, b.message, ].join("\u0000"), undefined, { numeric: true });
+    .localeCompare([ b.blockId ?? "", b.date ?? "", bunkKey(b), b.activityId ?? "", b.code, b.attendeeId ?? -1, b.message, ].join("\u0000"), undefined, { numeric: true });
 }

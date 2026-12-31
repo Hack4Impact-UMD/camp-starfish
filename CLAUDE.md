@@ -91,6 +91,7 @@ camp-starfish/
 | `/sessions/[sessionId]` | Session calendar of sections + directory block; ADMINs can create, edit and delete sections (including COMMON ones) from the calendar | ADMIN, STAFF |
 | `/sessions/[sessionId]/directory` | Attendee directory table | ADMIN, STAFF |
 | `/sessions/[sessionId]/days-off` | Generate, edit and save days off | ADMIN |
+| `/sessions/[sessionId]/night-schedules` | `NightSchedulesPage`: generate (one night or all), edit, validate and save night schedules. There's no publish step, so STAFF see them once saved | ADMIN edits, STAFF view |
 | `/sessions/[sessionId]/[sectionId]` | `SectionPage`: activity grid, generate/save/publish, validation, PDF export | ADMIN edits, STAFF view published copy |
 | `/sessions/[sessionId]/[sectionId]/preferences` | `PreferencesPage`: enter/edit activity preference ranks per camper (per bunk for bunk jamboree), CSV template + import, printable blank form (PDF); not for COMMON sections | ADMIN |
 
@@ -98,7 +99,7 @@ camp-starfish/
 - `src/features/auth/` — `AuthProvider`, `useAuth`, `RequireAuth`, `signInWithProviderPopup.ts` (Google/Microsoft popup sign-in).
 - `src/data/firestore/` — all Firestore access, one module per collection, built on `firestoreClientOperations.ts`. `types/documents.ts` (Firestore shapes), `types/collections.ts` (collection names), `types/queries.ts`.
 - `src/hooks/` — TanStack Query wrappers per resource (`use<Verb><Resource>`); list hooks are infinite queries flattened with `flattenFirestoreInfiniteData`.
-- `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves), `publishing/`, `blockManagement/`, `activityManagement/`, `preferences/` (rank entry, CSV template and import), `exporting/` (PDF).
+- `src/features/scheduling/` — `generation/` (bundle, bunk/non-bunk jamboree, days off, night schedules, freeplay), `validation/` (section and night schedule validation), `editing/` (drag-and-drop moves, night duties), `publishing/`, `blockManagement/`, `activityManagement/`, `preferences/` (rank entry, CSV template and import), `exporting/` (PDF).
 - `src/features/personManagement/` — CSV parsing and the processing callables.
 - `src/features/programAreas/`, `src/features/posts/` — sections, modals and form schemas for `/program-areas`; `requiredProgramAreas.ts` lists the areas bundle generation needs, which can't be deleted.
 - `src/components/` — shared UI (ActivityGrid, SectionPage, NightScheduleTable, modals, ...).
@@ -115,7 +116,7 @@ camp-starfish/
 - **`processCamperCsv` / `processCounselorCsv`** (callable, ADMIN): Zod-validated; create people that don't exist yet.
 - **`onPersonCreated` / `onPersonUpdated` / `onPersonDeleted`**: keep the paged `personDirectory` collection in sync (pages are capped by entry count).
 - **`createAttendees`** (callable, ADMIN): adds people to a session; creates attendee docs, updates bunk docs, session attendee IDs, activity preferences and the days-off schedule in one transaction.
-- **`removeAttendee`** (callable, ADMIN): removes a person from a session; deletes their attendee doc and days off, and takes them out of bunk docs, session attendee IDs and camper activity preferences in one transaction. Schedules aren't rewritten: `SectionPage` warns ADMINs about people no longer in the session and offers REMOVE FROM SCHEDULE (then save and publish again).
+- **`removeAttendee`** (callable, ADMIN): removes a person from a session; deletes their attendee doc and days off, and takes them out of bunk docs, session attendee IDs and camper activity preferences in one transaction. Schedules aren't rewritten: `SectionSchedulePage` and `NightSchedulesPage` warn ADMINs about people no longer in the session and offer REMOVE FROM SCHEDULE (then save, and publish section schedules again).
 - **`updateAttendee`** (callable, ADMIN): changes a camper's bunk, age group and swim level, or a staff member's bunk and lead status (ADMIN attendees have nothing to update); keeps bunk docs, session attendee IDs and activity preferences in sync in one transaction. Schedules aren't rewritten.
 - **`deleteSession`** (callable, ADMIN): recursively deletes a session and all its subcollections.
 
@@ -258,12 +259,13 @@ There is **no unit test framework wired up** (no Jest/Vitest config, no `.test.*
 
 ## 11. Known Issues, Risks & Missing Pieces
 
-1. **Unwired generators**: `useGenerateNightSchedules` and `useGenerateFreeplaySchedule` exist but no UI calls them, so the app never generates night schedules or freeplays. PDF export works without a freeplay (the freeplay column shows N/A).
+1. **Unwired generator**: `useGenerateFreeplaySchedule` exists but no UI calls it, so the app never generates freeplays. PDF export works without a freeplay (the freeplay column shows N/A).
 2. **Apps Script**: `apps-script/src` contains no script code (only the manifest and an empty `globals.d.ts`), and nothing in the app calls Apps Script. `tsc -p apps-script` fails on node_modules typings (the esbuild build is unaffected).
 3. **Day-off rule**: generators and validation treat a counselor with any day off during a section as unavailable for that whole section. This may change; see "Decisions that may change" in §9.
-4. **Dual date libraries** (`moment` and `dayjs`).
-5. **No unit test framework**; only the Firestore rules tests (`test/rules/`).
-6. **Bundle generation isn't optimal**: `generateBundleSchedule.ts` makes one pass with random tie-breaks, so results differ per run and can contain avoidable issues. What can be done:
+4. **"ALL ON" days**: nothing defines them, so night schedules treat them like any other night. See the TODO in `generateNightSchedules.ts` for what to confirm with the camp.
+5. **Dual date libraries** (`moment` and `dayjs`).
+6. **No unit test framework**; only the Firestore rules tests (`test/rules/`).
+7. **Bundle generation isn't optimal**: `generateBundleSchedule.ts` makes one pass with random tie-breaks, so results differ per run and can contain avoidable issues. What can be done:
    - Only put swim and OCP chat in their allowed blocks (`NAV_SWIM_BLOCK_IDS`, `OCP_SWIM_BLOCK_IDS`, `OCP_CHAT_BLOCK_IDS`), or report the misplaced activity once. It currently uses any block that has the activity, which gives one error per camper.
    - Spread campers evenly. Activities are filled to a maximum, so the last one can end up below the minimum of 4.
    - Avoid no-no conflicts it could prevent. A camper is placed with someone on their no-no list when the other activities are full.

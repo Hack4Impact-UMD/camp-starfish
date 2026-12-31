@@ -15,15 +15,16 @@ import {
 } from "firebase/firestore";
 import { setDoc, getDoc, updateDoc, executeQuery, deleteDoc, mapSnapshotsToPaginatedQueryResult } from "./firestoreClientOperations";
 import { RootLevelCollection, SessionsSubcollection } from "./types/collections";
-import moment, { Moment } from "moment";
+import { Moment } from "moment";
+import { parseCalendarDay } from "@/utils/timeUtils";
 import { FirestoreQueryOptions, PaginatedQueryResponse } from "./types/queries";
 
 function fromFirestore(snapshot: DocumentSnapshot<NightScheduleDoc, NightScheduleDoc> | QueryDocumentSnapshot<NightScheduleDoc, NightScheduleDoc>): NightSchedule {
   if (!snapshot.exists()) { throw Error("Document not found"); }
   return {
-    date: moment(snapshot.ref.id).startOf('day'),
-    sessionId: snapshot.ref.parent.parent!.id,
-    ...snapshot.data()
+    ...snapshot.data(),
+    date: parseCalendarDay(snapshot.ref.id),
+    sessionId: snapshot.ref.parent.parent!.id
   }
 }
 
