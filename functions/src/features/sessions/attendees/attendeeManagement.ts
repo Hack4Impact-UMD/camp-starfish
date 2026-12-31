@@ -72,13 +72,15 @@ export const createAttendees = onCall(async (req) => {
     // Read the bunks being added to before any write (transactions need all reads first)
     const bunkAttendees = acceptedAttendees.filter(att => att.role === "CAMPER" || att.role === "STAFF");
     const bunkIds = uniqueArray(bunkAttendees.map(att => att.bunkId));
-    const existingBunks = await batchGetBunkDocs(sessionId, bunkIds, transaction);
+    // The batch read returns bunks in ID order and skips missing ones, so look them up by ID rather than by position
+    const bunksById = toRecord(await batchGetBunkDocs(sessionId, bunkIds, transaction), bunk => bunk.bunkId);
+    requireBunksExist(bunkIds, bunksById);
     const newLeadIdsByBunk = getNewLeadIdsByBunk(bunkAttendees);
-    const replacedLeads = await getReplacedLeads(sessionId, bunkIds.filter(bunkNum => bunkNum in newLeadIdsByBunk).flatMap(bunkNum => existingBunks[bunkIds.indexOf(bunkNum)]?.counselorIds ?? []), transaction);
+    const replacedLeads = await getReplacedLeads(sessionId, bunkIds.filter(bunkId => bunkId in newLeadIdsByBunk).flatMap(bunkId => bunksById[bunkId].counselorIds), transaction);
 
     await Promise.all([
       ...demoteLeads(replacedLeads, sessionId, transaction),
-      ...addAttendeesToBunks(bunkAttendees, bunkIds, existingBunks, newLeadIdsByBunk, sessionId, transaction),
+      ...addAttendeesToBunks(bunkAttendees, bunkIds, bunksById, newLeadIdsByBunk, sessionId, transaction),
       ...createAttendeeDocs(acceptedAttendees, peopleById, newLeadIdsByBunk, sessionId, transaction),
       ...addAttendeesToActivityPreferences(sectionData, acceptedAttendees.filter(att => att.role === "CAMPER" || att.role === "STAFF"), sessionId, transaction),
       updateSessionDocWithAttendeeIds(acceptedAttendees, sessionId, transaction),
@@ -86,6 +88,12 @@ export const createAttendees = onCall(async (req) => {
     ])
   });
 });
+
+function requireBunksExist(bunkIds: UUIDV4[], bunksById: Record<UUIDV4, BunkDoc>) {
+  if (bunkIds.some(bunkId => !(bunkId in bunksById))) {
+    throw new HttpsError("not-found", "A chosen bunk doesn't exist in this session. Refresh and try again.");
+  }
+}
 
 /** A bunk has one lead counselor. If several are requested for the same bunk, the first one is used. */
 function getNewLeadIdsByBunk(attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[]): Record<UUIDV4, number> {
@@ -155,17 +163,16 @@ function createAttendeeDocs(attendeeRequests: CreateAttendeeRequest[], peopleByI
   });
 }
 
-function addAttendeesToBunks(attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[], bunkIds: UUIDV4[], existingBunks: (BunkDoc | undefined)[], newLeadIdsByBunk: Record<UUIDV4, number>, sessionId: string, transaction: Transaction) {
-  return bunkIds.map((bunkId, i) => {
-    const existingBunk = existingBunks[i];
+function addAttendeesToBunks(attendeeRequests: (CreateCamperAttendeeRequest | CreateStaffAttendeeRequest)[], bunkIds: UUIDV4[], bunksById: Record<UUIDV4, BunkDoc>, newLeadIdsByBunk: Record<UUIDV4, number>, sessionId: string, transaction: Transaction) {
+  return bunkIds.map(bunkId => {
+    const existingBunk = bunksById[bunkId];
     const bunkAttendees = attendeeRequests.filter(att => att.bunkId === bunkId);
     const newCounselors = bunkAttendees.filter(att => att.role === "STAFF");
     return setBunkDoc(sessionId, bunkId, {
-      // 0 means the bunk has no lead counselor yet
-      leadCounselorId: newLeadIdsByBunk[bunkId] ?? existingBunk?.leadCounselorId ?? 0,
-      counselorIds: uniqueArray([...(existingBunk?.counselorIds ?? []), ...newCounselors.map(att => att.attendeeId)]),
-      camperIds: uniqueArray([...(existingBunk?.camperIds ?? []), ...bunkAttendees.filter(att => att.role === "CAMPER").map(att => att.attendeeId)]),
-      bunkNum: existingBunk?.bunkNum ?? Math.max(...existingBunks.filter(x => !!x).map(bunk => bunk.bunkNum)) + 1,
+      leadCounselorId: newLeadIdsByBunk[bunkId] ?? existingBunk.leadCounselorId,
+      counselorIds: uniqueArray([...existingBunk.counselorIds, ...newCounselors.map(att => att.attendeeId)]),
+      camperIds: uniqueArray([...existingBunk.camperIds, ...bunkAttendees.filter(att => att.role === "CAMPER").map(att => att.attendeeId)]),
+      bunkNum: existingBunk.bunkNum,
     }, transaction);
   });
 }
@@ -307,8 +314,8 @@ export const removeAttendee = onCall(async (req) => {
     const bunksById = toRecord(bunks.docs, bunk => bunk.bunkId);
     await Promise.all([
       attendee && deleteAttendeeDoc(attendeeId, sessionId, transaction),
-      // Bunks stay even when empty, since schedules and preferences refer to them by number
-      objectEntries(bunksById).filter(([_bunkId, bunk]) => isInBunk(bunk, attendeeId)).map(([bunkId, bunk]) => setBunkDoc(sessionId, bunkId, withoutAttendee(bunk, attendeeId), transaction)),
+      // Bunks stay even when empty, since schedules and preferences refer to them by ID
+      ...objectEntries(bunksById).filter(([_bunkId, bunk]) => isInBunk(bunk, attendeeId)).map(([bunkId, bunk]) => setBunkDoc(sessionId, bunkId, withoutAttendee(bunk, attendeeId), transaction)),
       ...removeAttendeeFromActivityPreferences(sectionData, attendeeId, sessionId, transaction),
       hasAttendee(session, attendeeId) && updateSessionDoc(sessionId, {
         [`attendeeIds.admins`]: FieldValue.arrayRemove(attendeeId),
@@ -328,8 +335,10 @@ function isInBunk(bunk: BunkDoc, attendeeId: number): boolean {
 }
 
 function withoutAttendee(bunk: BunkDoc, attendeeId: number): BunkDoc {
+  // Listed one by one because bunks read from Firestore also have their ID and session ID, which aren't stored
   return {
-    ...bunk,
+    bunkNum: bunk.bunkNum,
+    // 0 means the bunk has no lead counselor
     leadCounselorId: bunk.leadCounselorId === attendeeId ? 0 : bunk.leadCounselorId,
     counselorIds: bunk.counselorIds.filter(id => id !== attendeeId),
     camperIds: bunk.camperIds.filter(id => id !== attendeeId),
@@ -338,7 +347,7 @@ function withoutAttendee(bunk: BunkDoc, attendeeId: number): BunkDoc {
 
 function removeAttendeeFromActivityPreferences(sectionData: SectionData[], attendeeId: number, sessionId: string, transaction: Transaction) {
   return sectionData.map(({ activityPreferences, sectionSchedule }) => {
-    // Bunk jamboree preferences are keyed by bunk number, which could equal the attendee's ID
+    // Bunk jamboree preferences are keyed by bunk ID, not by attendee
     if (sectionSchedule.type === "BUNK-JAMBO") return;
     const updates: UpdateData<ActivityPreferencesDoc> = {};
     for (const blockId of objectKeys(activityPreferences.blocks)) {
@@ -374,9 +383,10 @@ export const updateAttendee = onCall(async (req) => {
     if (!session) throw new HttpsError("not-found", "This session no longer exists.");
     if (!attendee) throw new HttpsError("not-found", "This person is no longer in the session.");
     if (attendee.role !== update.role) throw new HttpsError("failed-precondition", "This person's role in the session is different. Refresh and try again.");
+    requireBunksExist([update.bunkId], bunksById);
 
     const isNewLead = update.role === "STAFF" && update.isLeadBunkCounselor;
-    const otherCounselorIds = (bunksById[update.bunkId]?.counselorIds ?? [] as number[]).filter((id: number) => id !== attendeeId);
+    const otherCounselorIds = bunksById[update.bunkId].counselorIds.filter(id => id !== attendeeId);
     const replacedLeads = isNewLead ? await getReplacedLeads(sessionId, otherCounselorIds, transaction) : [];
 
     await Promise.all([
@@ -402,8 +412,8 @@ function updateCamper(update: UpdateCamperAttendeeRequest, transaction: Transact
 /** Rewrites the bunk being joined and any other bunk that lists the attendee, so they always end up in exactly one. */
 function moveAttendeeToBunk(update: UpdateCamperAttendeeRequest | UpdateStaffAttendeeRequest, bunksById: Record<UUIDV4, BunkDoc>, transaction: Transaction) {
   const { sessionId, attendeeId } = update;
-  const oldBunks = objectEntries(bunksById).filter(([bunkNum, bunk]) => bunkNum !== update.bunkId && isInBunk(bunk, attendeeId));
-  const newBunk = withoutAttendee(bunksById[update.bunkId] ?? { leadCounselorId: 0, counselorIds: [], camperIds: [] }, attendeeId);
+  const oldBunks = objectEntries(bunksById).filter(([bunkId, bunk]) => bunkId !== update.bunkId && isInBunk(bunk, attendeeId));
+  const newBunk = withoutAttendee(bunksById[update.bunkId], attendeeId);
   if (update.role === "CAMPER") {
     newBunk.camperIds.push(attendeeId);
   } else {
@@ -411,7 +421,7 @@ function moveAttendeeToBunk(update: UpdateCamperAttendeeRequest | UpdateStaffAtt
     if (update.isLeadBunkCounselor) newBunk.leadCounselorId = attendeeId;
   }
   return [
-    ...oldBunks.map(([bunkNum, bunk]) => setBunkDoc(sessionId, bunkNum, withoutAttendee(bunk, attendeeId), transaction)),
+    ...oldBunks.map(([bunkId, bunk]) => setBunkDoc(sessionId, bunkId, withoutAttendee(bunk, attendeeId), transaction)),
     setBunkDoc(sessionId, update.bunkId, newBunk, transaction),
   ];
 }
