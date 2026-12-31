@@ -1,4 +1,4 @@
-import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
+import { compareRanks } from "@/features/scheduling/activityPreferences/activityPreferencesUtils";
 import {
   AdminAttendee,
   StaffAttendee,
@@ -7,15 +7,15 @@ import {
   DaysOffSchedule,
   Section,
 } from "@/types/sessions/sessionTypes";
-import { ActivityPreferences, NonBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { IndividualActivityPreferences, NonBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToIndividualActivityAssignments, getYesYesListGroups } from "./schedulingUtils";
-import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
+import { objectEntries, objectKeys, objectValues } from "@/utils/types/typeUtils";
 import { dayOffsDuringSection } from "@/features/scheduling/validation/validationUtils";
 
 interface GenerateNonBunkJamboreeScheduleRequest {
   attendees: Attendee[];
-  sectionActivityPreferences: ActivityPreferences;
+  sectionActivityPreferences: IndividualActivityPreferences;
   currentSchedule: NonBunkJamboreeSectionSchedule;
   daysOffSchedule: DaysOffSchedule;
   section: Section;
@@ -56,7 +56,7 @@ export function generateNonBunkJamboreeSchedule(req: GenerateNonBunkJamboreeSche
             ...activity,
             camperIds: [],
             adminIds: [],
-            staffIds: []            
+            staffIds: []
           }
         }), {}),
         periodsOff: []
@@ -76,9 +76,9 @@ export function generateNonBunkJamboreeSchedule(req: GenerateNonBunkJamboreeSche
       const camperPrefs = sectionActivityPreferences.blocks[blockId]?.[camper.attendeeId] ?? {};
       let eligibleActivities = Object.values(block.activities).filter((activity) => activity.camperIds.length < maxCampersPerActivity && canBeAssignedToIndividualActivityAssignments(camper, activity));
       if (eligibleActivities.length === 0) {
-        eligibleActivities = Object.values(block.activities);
+        eligibleActivities = objectValues(block.activities);
       }
-      const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs, a.name, b.name))[0];
+      const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs as Record<string, number>, a.name, b.name))[0];
       chosenActivity.camperIds.push(camper.attendeeId);
     }
   }

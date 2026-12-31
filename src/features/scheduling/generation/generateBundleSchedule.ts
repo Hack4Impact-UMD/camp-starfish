@@ -1,6 +1,6 @@
-import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
+import { compareRanks } from "@/features/scheduling/activityPreferences/activityPreferencesUtils";
 import { StaffAttendee, CamperAttendee, AdminAttendee, Attendee, DaysOffSchedule, Section } from "@/types/sessions/sessionTypes";
-import { ActivityPreferences, BundleActivityWithAssignments, BundleBlock, BundleSectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { BundleActivityWithAssignments, BundleBlock, BundleSectionSchedule, IndividualActivityPreferences } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToIndividualActivityAssignments, getYesYesListGroups } from "./schedulingUtils";
 import { getBlocksInOrder } from "@/types/scheduling/schedulingUtils";
@@ -12,7 +12,7 @@ import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
 
 interface GenerateBundleScheduleRequest {
   attendees: Attendee[];
-  camperActivityPreferences: ActivityPreferences;
+  camperActivityPreferences: IndividualActivityPreferences;
   currentSchedule: BundleSectionSchedule;
   daysOffSchedule: DaysOffSchedule;
   section: Section;
@@ -54,7 +54,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
             ...activity,
             camperIds: [],
             adminIds: [],
-            staffIds: []           
+            staffIds: []
           }
         }), {}),
         periodsOff: []
@@ -161,7 +161,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
         if (eligibleActivities.length === 0) {
           eligibleActivities = candidateActivities;
         }
-        const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs, a.programAreaId, b.programAreaId))[0];
+        const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs as Record<string, number>, a.programAreaId, b.programAreaId))[0];
         chosenActivity.camperIds.push(camper.attendeeId);
       }
     }

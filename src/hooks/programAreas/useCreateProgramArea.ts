@@ -1,6 +1,6 @@
 import { db } from "@/config/firebase";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
-import { createProgramAreaDoc, getProgramAreaDoc } from "@/data/firestore/programAreas";
+import { setProgramAreaDoc, getProgramAreaDoc } from "@/data/firestore/programAreas";
 import useNotifications from "@/features/notifications/useNotifications";
 import { CreateProgramAreaSchema, ProgramAreaFormData } from "@/features/programAreas/programAreaSchemas";
 import { getRequiredProgramArea } from "@/features/programAreas/requiredProgramAreas";
@@ -27,7 +27,7 @@ async function createProgramArea(req: ProgramAreaFormData) {
         ? `A deleted program area already uses the code ${id}. Restore it instead.`
         : `A program area with the code ${id} already exists.`);
     }
-    await createProgramAreaDoc(id, {
+    await setProgramAreaDoc(id, {
       name,
       ...(description && { description }),
       ageGroups: getRequiredProgramArea(id)?.ageGroups ?? ageGroups,

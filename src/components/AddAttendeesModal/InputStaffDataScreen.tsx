@@ -11,32 +11,50 @@ import {
 } from "./AddAttendeesModalStore";
 import { personDirectoryQueryOptions } from "@/hooks/people/usePersonDirectory";
 import { getFullName } from "@/types/people/personUtils";
-import { Button, Checkbox, NumberInput, Table } from "@mantine/core";
+import { Button, Checkbox, Select, Table } from "@mantine/core";
 import { objectKeysAsNumbers } from "@/utils/stringUtils";
 import { useMemo } from "react";
 import { Name } from "@/types/people/personTypes";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useSuspenseInfiniteQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
+
+interface InputStaffDataScreen {
+  sessionId: string;
+}
 
 interface InputStaffTableRow {
   stafferId: number;
   name: Name;
-  bunk: number | undefined;
+  bunkId: UUIDV4 | null;
   isLeadBunkCounselor: boolean;
 }
 
-export default function InputStaffDataScreen() {
+export default function InputStaffDataScreen(props: InputStaffDataScreen) {
+  const { sessionId } = props;
   const additionalStaffData = useAdditionalStaffData();
-  const { prevStep, nextStep, setBunk, setIsLeadBunkCounselor } =
-    useAddAttendeesModalActions();
+  const {
+    prevStep,
+    nextStep,
+    setBunkId,
+    setIsLeadBunkCounselor,
+  } = useAddAttendeesModalActions();
 
   const personDirectoryQuery = useSuspenseQuery(personDirectoryQueryOptions());
+
+  // @ts-expect-error - sessionId is never undefined
+  const bunksQuery = useSuspenseInfiniteQuery(bunkListQueryOptions(sessionId));
+  const bunks = bunksQuery.data;
 
   const data = useMemo(() => {
     const staffIds = objectKeysAsNumbers(additionalStaffData);
     return staffIds.map((stafferId) => ({
       stafferId,
       name: personDirectoryQuery.data[stafferId].name,
-      bunk: additionalStaffData[stafferId].bunk,
+      bunkId: additionalStaffData[stafferId].bunkId,
       isLeadBunkCounselor: additionalStaffData[stafferId].isLeadBunkCounselor,
     }));
   }, [additionalStaffData, personDirectoryQuery.data]);
@@ -49,15 +67,13 @@ export default function InputStaffDataScreen() {
     return [
       columnHelper.accessor("stafferId", { header: "ID" }),
       columnHelper.accessor((row) => getFullName(row.name), { header: "Name" }),
-      columnHelper.accessor("bunk", {
+      columnHelper.accessor("bunkId", {
         header: "Bunk",
         cell: ({ cell, row }) => (
-          <NumberInput
-            key={cell.id}
+          <Select
+            data={bunks.sort((a, b) => a.bunkNum - b.bunkNum).map(bunk => ({ value: bunk.bunkId, label: `Bunk ${bunk.bunkNum}` }))}
             value={cell.getValue()}
-            allowDecimal={false}
-            allowNegative={false}
-            onChange={(val) => setBunk(row.original.stafferId, Number(val))}
+            onChange={(val) => setBunkId(row.original.stafferId, val)}
           />
         ),
       }),
@@ -77,7 +93,7 @@ export default function InputStaffDataScreen() {
         ),
       }),
     ];
-  }, [setBunk, setIsLeadBunkCounselor]);
+  }, [setBunkId, setIsLeadBunkCounselor, bunks]);
 
   const table = useReactTable({
     data,

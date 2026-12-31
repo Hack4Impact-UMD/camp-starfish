@@ -9,6 +9,8 @@ import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
 import { createStore, StoreApi, useStore } from "zustand";
 import { z } from "zod";
 import { createContext, useContext, useState } from "react";
+import { UUIDV4, UUIDV4Schema } from "@/types/utils/idTypes";
+import { Nullable } from "@/utils/types/typeUtils";
 
 const enum AddAttendeesModalScreens {
   SELECT_ATTENDEES,
@@ -22,11 +24,11 @@ interface AddAttendeesModalStoreState {
   selectedAttendeeIds: number[];
   additionalCamperData: Record<
     number,
-    Partial<Pick<CamperAttendee, "ageGroup" | "bunk">>
+    Nullable<Pick<CamperAttendee, "ageGroup" | "bunkId">>
   >;
   additionalStaffData: Record<
     number,
-    Partial<Pick<StaffAttendee, "bunk">> &
+    Nullable<Pick<StaffAttendee, "bunkId">> &
       Pick<StaffAttendee, "isLeadBunkCounselor">
   >;
 }
@@ -35,14 +37,14 @@ export const AdditionalCamperDataSchema = z.record(
   z.coerce.number().min(1),
   z.object({
     ageGroup: z.enum(AGE_GROUPS),
-    bunk: z.number().int().min(1),
+    bunkId: UUIDV4Schema,
   }),
 );
 
 export const AdditionalStaffDataSchema = z.record(
   z.coerce.number().min(1),
   z.object({
-    bunk: z.number().int().min(1),
+    bunkId: UUIDV4Schema,
     isLeadBunkCounselor: z.boolean(),
   }),
 );
@@ -52,8 +54,8 @@ interface AddAttendeesModalStoreActions {
   nextStep: () => void;
   selectAttendeeId: (attendeeId: number, role: AttendeeRole) => void;
   deselectAttendeeId: (attendeeId: number, role: AttendeeRole) => void;
-  setBunk: (attendeeId: number, bunkNum: number) => void;
-  setAgeGroup: (attendeeId: number, ageGroup: AgeGroup | undefined) => void;
+  setBunkId: (attendeeId: number, bunkId: UUIDV4 | null) => void;
+  setAgeGroup: (attendeeId: number, ageGroup: AgeGroup | null) => void;
   setIsLeadBunkCounselor: (
     attendeeId: number,
     isLeadBunkCounselor: boolean,
@@ -98,7 +100,10 @@ export default function AddAttendeesModalStoreProvider({
                 selectedAttendeeIds: [...state.selectedAttendeeIds, attendeeId],
                 additionalCamperData: {
                   ...state.additionalCamperData,
-                  [attendeeId]: {},
+                  [attendeeId]: {
+                    ageGroup: null,
+                    bunkId: null
+                  },
                 },
               }));
             case "STAFF":
@@ -108,6 +113,7 @@ export default function AddAttendeesModalStoreProvider({
                   ...state.additionalStaffData,
                   [attendeeId]: {
                     isLeadBunkCounselor: false,
+                    bunkId: null
                   },
                 },
               }));
@@ -149,7 +155,7 @@ export default function AddAttendeesModalStoreProvider({
               }));
           }
         },
-        setBunk: (attendeeId, bunkNum) =>
+        setBunkId: (attendeeId, bunkId) =>
           set((state) => {
             if (attendeeId in state.additionalCamperData) {
               return {
@@ -157,7 +163,7 @@ export default function AddAttendeesModalStoreProvider({
                   ...state.additionalCamperData,
                   [attendeeId]: {
                     ...state.additionalCamperData[attendeeId],
-                    bunk: bunkNum,
+                    bunkId,
                   },
                 },
               };
@@ -167,7 +173,7 @@ export default function AddAttendeesModalStoreProvider({
                   ...state.additionalStaffData,
                   [attendeeId]: {
                     ...state.additionalStaffData[attendeeId],
-                    bunk: bunkNum,
+                    bunkId,
                   },
                 },
               };

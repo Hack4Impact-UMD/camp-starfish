@@ -3,7 +3,7 @@ import { isBundleActivity } from "@/types/scheduling/schedulingTypeGuards";
 import { AgeGroup } from "@/types/sessions/sessionTypes";
 import { UUIDV4 } from "@/types/utils/idTypes";
 
-export const ASSIGNMENT_FIELDS = ["camperIds", "staffIds", "adminIds", "bunkNums"] as const;
+export const ASSIGNMENT_FIELDS = ["camperIds", "staffIds", "adminIds", "bunkIds"] as const;
 export type AssignmentField = (typeof ASSIGNMENT_FIELDS)[number];
 
 export interface AssignmentListLocation {
@@ -33,7 +33,7 @@ export function getAssignmentListType(blockId: UUIDV4, field: AssignmentField): 
 }
 
 /** Draggable ID for one assignee. Must be unique across the whole grid. */
-export function getAssignmentItemId(location: AssignmentListLocation, assigneeId: number): string {
+export function getAssignmentItemId(location: AssignmentListLocation, assigneeId: number | UUIDV4): string {
   return [getAssignmentListId(location), assigneeId].join(SEPARATOR);
 }
 

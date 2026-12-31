@@ -171,7 +171,7 @@ function attemptFreeplaySchedule(req: GenerateFreeplayScheduleRequest): Generate
 
   // Each counselor buddies one camper group. When there are more campers than counselors, some campers in the same bunk
   // are grouped together: a group of k campers covers k campers with one counselor, so it removes k - 1 groups.
-  const campersByBunk: { [bunkNum: number]: number[] } = groupBy(camperIds, camperId => campersById[camperId].bunk);
+  const campersByBunk: { [bunkNum: number]: number[] } = groupBy(camperIds, camperId => campersById[camperId].bunkId);
   const bunkNumsInRandomOrder = shuffle(Object.keys(campersByBunk).map(bunkNum => Number(bunkNum)));
   let groupsToRemove = Math.max(0, unassignedCamperIds.length - unassignedAdminIds.length - unassignedStaffIds.length);
   // First spread the grouping evenly across bunks, then grow groups in bunks that still have ungrouped campers
@@ -243,10 +243,10 @@ function attemptFreeplaySchedule(req: GenerateFreeplayScheduleRequest): Generate
     if (freeCounselorId !== undefined) return new Map(jobs).set(freeCounselorId, job);
 
     if (allowed.sharing && "camperIds" in job) {
-      const bunk = campersById[job.camperIds[0]].bunk;
+      const bunk = campersById[job.camperIds[0]].bunkId;
       const [smallestGroup] = eligibleCounselorIds.flatMap(counselorId => {
         const currentJob = jobs.get(counselorId)!;
-        return "camperIds" in currentJob && campersById[currentJob.camperIds[0]].bunk === bunk ? [{ counselorId, camperIds: currentJob.camperIds }] : [];
+        return "camperIds" in currentJob && campersById[currentJob.camperIds[0]].bunkId === bunk ? [{ counselorId, camperIds: currentJob.camperIds }] : [];
       }).sort((a, b) => a.camperIds.length - b.camperIds.length);
       if (smallestGroup) return new Map(jobs).set(smallestGroup.counselorId, { camperIds: [...smallestGroup.camperIds, ...job.camperIds] });
     }
@@ -328,7 +328,7 @@ function getFreeplayGaps(freeplay: Freeplay, posts: Post[], campers: CamperAtten
       : "Every counselor who is allowed to be their buddy is already with other campers."}`,
     date: dateLabel,
     attendeeId: camper.attendeeId,
-    bunkNum: camper.bunk,
+    bunkId: camper.bunkId,
   }));
   return toScheduleValidationResult([...postIssues, ...camperIssues]).issues;
 }
@@ -347,5 +347,5 @@ function areAttendeesInSameBunk(attendee1: Attendee, attendee2: Attendee) {
   if (attendee1.role === "ADMIN" || attendee2.role === "ADMIN") {
     return false;
   }
-  return attendee1.bunk === attendee2.bunk;
+  return attendee1.bunkId === attendee2.bunkId;
 }

@@ -1,8 +1,11 @@
 import { SessionWeek } from "@/features/scheduling/generation/generateDaysOffSchedule";
+import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
 import { getFullName } from "@/types/people/personUtils";
 import { isStaffAttendee } from "@/types/sessions/sessionTypeGuards";
 import { CounselorAttendee, DaysOffSchedule } from "@/types/sessions/sessionTypes";
+import { toRecord } from "@/utils/data/toRecord";
 import { Checkbox, Paper, Table } from "@mantine/core";
+import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { Moment } from "moment";
 
 interface DaysOffTableProps {
@@ -21,6 +24,11 @@ export default function DaysOffTable(props: DaysOffTableProps) {
     (schedule.daysOffByCounselorId[counselorId] ?? []).some((dayOff) =>
       dayOff.isSame(day, "day"),
     );
+
+  // @ts-expect-error - sessionId will never be undefined
+  const bunksQuery = useSuspenseInfiniteQuery(bunkListQueryOptions(schedule.sessionId));
+  const bunks = bunksQuery.data;
+  const bunksById = toRecord(bunks, bunk => bunk.bunkId);
 
   return (
     <Paper withBorder radius="lg" shadow="xs" p="lg">
@@ -64,7 +72,7 @@ export default function DaysOffTable(props: DaysOffTableProps) {
                     {name}
                   </Table.Th>
                   <Table.Td>
-                    {isStaffAttendee(counselor) ? counselor.bunk : "Admin"}
+                    {isStaffAttendee(counselor) ? bunksById[counselor.bunkId].bunkNum : "Admin"}
                   </Table.Td>
                   {days.map((day) => (
                     <Table.Td key={day.format("YYYY-MM-DD")}>

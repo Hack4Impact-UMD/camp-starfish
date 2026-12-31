@@ -2,16 +2,16 @@ import { sectionQueryOptions } from "@/hooks/sections/useSection";
 import { isSchedulingSection } from "@/types/sessions/sessionTypeGuards";
 import { QueryClient, useMutation } from "@tanstack/react-query";
 import { generateBundleSchedule } from "../generateBundleSchedule";
-import { BundleSectionSchedule, BunkJamboreeSectionSchedule, NonBunkJamboreeSectionSchedule, SectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { BundleSectionSchedule, BunkActivityPreferences, BunkJamboreeSectionSchedule, IndividualActivityPreferences, NonBunkJamboreeSectionSchedule, SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { generateBunkJamboreeSchedule } from "../generateBunkJamboreeSchedule";
 import { generateNonBunkJamboreeSchedule } from "../generateNonBunkJamboreeSchedule";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
-import { getUseActivityPreferencesOptions } from "@/hooks/activityPreferences/useActivityPreferences";
+import { activityPreferencesQueryOptions } from "@/hooks/activityPreferences/useActivityPreferences";
 import { getSectionScheduleDoc } from "@/data/firestore/sectionSchedules";
 import { getUseDaysOffScheduleOptions } from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import { Section } from "@/types/sessions/sessionTypes";
 import { getUseSectionListOptions } from "@/hooks/sections/useSectionList";
-import { getUseBunkListOptions } from "@/hooks/bunks/useBunkList";
+import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 
 interface GenerateSectionScheduleRequest {
@@ -51,7 +51,7 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
       const isFirstBundleOfSession = firstBundleOfSession.id === sectionId;
       schedule = generateBundleSchedule({
         attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
-        camperActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
+        camperActivityPreferences: await client.fetchQuery({ ...activityPreferencesQueryOptions(req), staleTime: 0 }) as IndividualActivityPreferences,
         currentSchedule: baseline as BundleSectionSchedule,
         daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section,
@@ -61,8 +61,8 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
     case "BUNK-JAMBO":
       schedule = generateBunkJamboreeSchedule({
         attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
-        bunkActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
-        bunks: (await client.fetchInfiniteQuery({ ...getUseBunkListOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
+        bunkActivityPreferences: await client.fetchQuery({ ...activityPreferencesQueryOptions(req), staleTime: 0 }) as BunkActivityPreferences,
+        bunks: (await client.fetchInfiniteQuery({ ...bunkListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
         currentSchedule: baseline as BunkJamboreeSectionSchedule,
         daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section
@@ -72,7 +72,7 @@ async function generateSectionSchedule(req: GenerateSectionScheduleRequest, clie
       schedule = generateNonBunkJamboreeSchedule({
         attendees: (await client.fetchInfiniteQuery({ ...attendeeListQueryOptions(sessionId), staleTime: 0 })).pages.flatMap(page => page.docs),
         currentSchedule: baseline as NonBunkJamboreeSectionSchedule,
-        sectionActivityPreferences: await client.fetchQuery({ ...getUseActivityPreferencesOptions(req), staleTime: 0 }),
+        sectionActivityPreferences: await client.fetchQuery({ ...activityPreferencesQueryOptions(req), staleTime: 0 }) as IndividualActivityPreferences,
         daysOffSchedule: await client.fetchQuery({ ...getUseDaysOffScheduleOptions(sessionId), staleTime: 0 }),
         section
       });

@@ -44,7 +44,10 @@ interface BaseActivity {
   name: string;
   description: string;
 }
-export type JamboreeActivity = BaseActivity;
+export interface JamboreeActivity extends BaseActivity {
+  programAreaId?: never;
+  ageGroup?: never;
+};
 export interface BundleActivity extends BaseActivity {
   programAreaId: string;
   ageGroup: AgeGroup;
@@ -64,22 +67,23 @@ export interface IndividualActivityAssignments {
   adminIds: number[];
 }
 export interface BunkActivityAssignments {
-  bunkNums: number[];
+  bunkIds: UUIDV4[];
   adminIds: number[];
 }
 export type ActivityAssignments = IndividualActivityAssignments | BunkActivityAssignments;
 
-export type ActivityPreferences = {
+export interface AssigneeActivityPreferences { [activityId: UUIDV4]: number; };
+
+export interface IndividualBlockActivityPreferences { [camperId: number]: AssigneeActivityPreferences; }
+export interface BunkBlockActivityPreferences { [bunkId: UUIDV4]: AssigneeActivityPreferences; }
+export type BlockActivityPreferences = IndividualBlockActivityPreferences | BunkBlockActivityPreferences;
+
+export type BaseActivityPreferences = {
+  type: SchedulingSectionType
   sessionId: string;
   sectionId: string;
   blocks: Record<UUIDV4, BlockActivityPreferences>;
 };
-
-/**
- * Preference rank (lower = more wanted) per preference owner, by activity.
- * Owners are camper IDs, or bunk numbers for bunk jamboree sections.
- * Activities are keyed by program area ID in bundle sections and by activity name in jamboree sections.
- */
-export interface BlockActivityPreferences {
-  [camperIdOrBunkNum: number]: { [programAreaIdOrActivityName: string]: number; };
-}
+export interface IndividualActivityPreferences extends BaseActivityPreferences { type: "BUNDLE" | "NON-BUNK-JAMBO"; blocks: Record<UUIDV4, IndividualBlockActivityPreferences>; };
+export interface BunkActivityPreferences extends BaseActivityPreferences { type: "BUNK-JAMBO"; blocks: Record<UUIDV4, BunkBlockActivityPreferences>; };
+export type ActivityPreferences = IndividualActivityPreferences | BunkActivityPreferences;

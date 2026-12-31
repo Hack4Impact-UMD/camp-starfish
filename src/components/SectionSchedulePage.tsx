@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Text, Title } from "@mantine/core";
+import { Alert, Button, Checkbox, Text } from "@mantine/core";
 import { useAuth } from "@/features/auth/useAuth";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { Session, SchedulingSection } from "@/types/sessions/sessionTypes";
@@ -9,8 +9,8 @@ import {
   ScheduleChangedSincePublishError,
   usePublishSectionSchedule,
 } from "@/features/scheduling/publishing/publishSectionSchedule";
-import useSession, { sessionQueryOptions } from "@/hooks/sessions/useSession";
-import useSection, { sectionQueryOptions } from "@/hooks/sections/useSection";
+import useSession from "@/hooks/sessions/useSession";
+import useSection from "@/hooks/sections/useSection";
 import DownloadDaySchedulePDFButton from "@/features/scheduling/exporting/DownloadDaySchedulePDFButton";
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
 import ActivityGrid from "@/components/ActivityGrid/ActivityGrid";
@@ -23,10 +23,7 @@ import useSaveSectionSchedule, {
 } from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
 import openConfirmationModal from "./modals/ConfirmationModal";
 import useNotifications from "@/features/notifications/useNotifications";
-import useUnsavedChangesWarning, {
-  UNSAVED_CHANGES_GUARD_ATTRIBUTE,
-} from "@/hooks/useUnsavedChangesWarning";
-import PageContainer from "@/components/PageContainer";
+import useUnsavedChangesWarning from "@/hooks/useUnsavedChangesWarning";
 import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import useBunkList from "@/hooks/bunks/useBunkList";
@@ -35,49 +32,14 @@ import useSectionList from "@/hooks/sections/useSectionList";
 import { getPeopleNotInSession, removePeopleFromSchedule } from "@/features/scheduling/editing/removePeople";
 import { attendeeIds } from "@/types/sessions/sessionUtils";
 import { validateSectionSchedule } from "@/features/scheduling/validation/validateSectionSchedule";
-import { useSuspenseQueries } from "@tanstack/react-query";
-import moment from "moment";
-import Link from "next/link";
 
-interface SectionPageProps {
-  sessionId: string;
-  sectionId: string;
-  children: React.ReactNode;
-}
-
-export default function SectionPage(props: SectionPageProps) {
-  const { sessionId, sectionId, children } = props;
-
-  const [sessionQuery, sectionQuery] = useSuspenseQueries({
-    queries: [sessionQueryOptions(sessionId), sectionQueryOptions(sessionId, sectionId)]
-  })
-  const session = sessionQuery.data;
-  const section = sectionQuery.data as SchedulingSection;
-
-  return (
-    <PageContainer>
-      <Title order={1} className="text-2xl font-bold">
-        {session.name}
-      </Title>
-      <Text className="text-sm text-primary-5 mb-4 italic">
-        {`Last published: ${
-          section.publishedAt
-            ? moment(section.publishedAt).format("MM/DD/YYYY hh:mm:ss A")
-            : "N/A"
-        }`}
-      </Text>
-      {children}
-    </PageContainer>
-  );
-}
-
-interface SectionPageContentWrapperProps {
+interface SectionSchedulePageProps {
   sessionId: string;
   sectionId: string;
 }
 
-export function SectionPageContentWrapper(
-  props: SectionPageContentWrapperProps,
+export default function SectionSchedulePage(
+  props: SectionSchedulePageProps,
 ) {
   const { sessionId, sectionId } = props;
 
@@ -132,7 +94,7 @@ export function SectionPageContentWrapper(
   }
 
   return (
-    <SectionPageContent
+    <SectionSchedulePageContent
       session={sessionQuery.data}
       section={sectionQuery.data}
       canEdit={canEdit}
@@ -140,13 +102,13 @@ export function SectionPageContentWrapper(
   );
 }
 
-interface SectionPageContentProps {
+interface SectionSchedulePageContentProps {
   session: Session;
   section: SchedulingSection;
   canEdit: boolean;
 }
 
-function SectionPageContent(props: SectionPageContentProps) {
+function SectionSchedulePageContent(props: SectionSchedulePageContentProps) {
   const { session, section, canEdit } = props;
 
   const generateSectionScheduleMutation = useGenerateSectionSchedule();
@@ -480,16 +442,7 @@ function SectionPageContent(props: SectionPageContentProps) {
                 );
               }}
             >
-              PUBLISH
-            </Button>
-            <Button
-              component={Link}
-              href={`/sessions/${session.id}/${section.id}/preferences`}
-              color="green"
-              variant="outline"
-              {...{ [UNSAVED_CHANGES_GUARD_ATTRIBUTE]: true }}
-            >
-              PREFERENCES
+              Publish
             </Button>
           </>
         )}
