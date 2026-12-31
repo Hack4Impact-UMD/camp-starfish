@@ -313,7 +313,7 @@ async function removeAttendeeFromSession(sessionId: string, attendeeId: number):
     const bunksById = toRecord(bunks.docs, bunk => bunk.bunkId);
     await Promise.all([
       attendee && deleteAttendeeDoc(attendeeId, sessionId, transaction),
-      // Bunks stay even when empty, since schedules and preferences refer to them by number
+      // Bunks stay even when empty, since schedules and preferences refer to them by ID
       ...objectEntries(bunksById).filter(([_bunkId, bunk]) => isInBunk(bunk, attendeeId)).map(([bunkId, bunk]) => setBunkDoc(sessionId, bunkId, withoutAttendee(bunk, attendeeId), transaction)),
       ...removeAttendeeFromActivityPreferences(sectionData, attendeeId, sessionId, transaction),
       hasAttendee(session, attendeeId) && updateSessionDoc(sessionId, {
