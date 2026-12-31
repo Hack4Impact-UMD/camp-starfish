@@ -1,5 +1,5 @@
 import { SectionAvailability } from "@/features/scheduling/generation/generateDaysOffSchedule";
-import { Table, Text } from "@mantine/core";
+import { Paper, Table, Text } from "@mantine/core";
 import { Moment } from "moment";
 
 interface SectionAvailabilityTableProps {
@@ -19,13 +19,19 @@ export default function SectionAvailabilityTable(
   const { sectionAvailability } = props;
 
   return (
-    <div className="flex flex-col gap-xs">
+    <Paper
+      withBorder
+      radius="lg"
+      shadow="xs"
+      p="lg"
+      className="flex flex-col gap-sm"
+    >
       <Text>
         A day off makes someone unavailable for the whole section.
       </Text>
       <Table.ScrollContainer minWidth={0}>
-        <Table withTableBorder withColumnBorders>
-          <Table.Thead>
+        <Table withTableBorder withColumnBorders verticalSpacing="sm">
+          <Table.Thead className="bg-gray-1">
             <Table.Tr>
               <Table.Th>Section</Table.Th>
               <Table.Th>Dates</Table.Th>
@@ -56,6 +62,6 @@ export default function SectionAvailabilityTable(
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
-    </div>
+    </Paper>
   );
 }

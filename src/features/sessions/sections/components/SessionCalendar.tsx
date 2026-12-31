@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import {
   ActionIcon,
   getDefaultZIndex,
+  Paper,
   Title,
   Tooltip,
   UnstyledButton,
@@ -158,7 +159,13 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
   };
 
   return (
-    <div>
+    <Paper
+      withBorder
+      radius="lg"
+      shadow="xs"
+      p="lg"
+      className="w-full min-w-0"
+    >
       <ScheduleHeader className="flex items-center">
         <Tooltip label="Previous month">
           <ActionIcon
@@ -195,7 +202,7 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
           monthViewInner: "rounded-none",
           monthViewWeek: "rounded-none",
           monthViewWeekday:
-            "rounded-none border border-solid border-neutral bg-neutral-0",
+            "rounded-none border border-solid border-neutral-3 bg-gray-1",
         }}
         getDayProps={(date) => {
           const isInSession = moment(date).isBetween(
@@ -219,7 +226,7 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
           );
           return {
             className: classNames(
-              "rounded-none border border-solid border-neutral",
+              "rounded-none border border-solid border-neutral-3",
               {
                 "bg-neutral-2": isInSession && !isInSelection,
                 "cursor-pointer": canEdit && isInSession,
@@ -288,6 +295,6 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
           popoverProps: { zIndex: getDefaultZIndex("app") },
         }}
       />
-    </div>
+    </Paper>
   );
 }
