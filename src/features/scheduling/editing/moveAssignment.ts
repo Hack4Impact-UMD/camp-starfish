@@ -46,7 +46,7 @@ export function parseAssignmentListId(listId: string): AssignmentListLocation | 
   return { blockId: blockId as UUIDV4, activityId: activityId as UUIDV4, field: field as AssignmentField };
 }
 
-/** Inverse of getAssignmentItemId. */
+/** Inverse of getAssignmentItemId for people. Returns null for bunks, whose IDs are UUIDs. */
 export function parseAssignmentItemId(itemId: string): { location: AssignmentListLocation; assigneeId: number } | null {
   const separatorIndex = itemId.lastIndexOf(SEPARATOR);
   const location = parseAssignmentListId(itemId.slice(0, separatorIndex));

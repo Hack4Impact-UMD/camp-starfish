@@ -9,6 +9,8 @@ import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
 import { getUseFreeplayListOptions } from "@/hooks/freeplays/useFreeplayList";
 import { postListQueryOptions } from "@/hooks/posts/usePostList";
 import { getAttendeeName } from "@/features/scheduling/generation/schedulingUtils";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import { objectKeys } from "@/utils/types/typeUtils";
 import { ScheduleIssue, toScheduleValidationResult } from "@/features/scheduling/validation/scheduleIssues";
 
 interface UseGenerateFreeplayScheduleRequest {
@@ -171,27 +173,27 @@ function attemptFreeplaySchedule(req: GenerateFreeplayScheduleRequest): Generate
 
   // Each counselor buddies one camper group. When there are more campers than counselors, some campers in the same bunk
   // are grouped together: a group of k campers covers k campers with one counselor, so it removes k - 1 groups.
-  const campersByBunk: { [bunkNum: number]: number[] } = groupBy(camperIds, camperId => campersById[camperId].bunkId);
-  const bunkNumsInRandomOrder = shuffle(Object.keys(campersByBunk).map(bunkNum => Number(bunkNum)));
+  const campersByBunk: Record<UUIDV4, number[]> = groupBy(camperIds, camperId => campersById[camperId].bunkId);
+  const bunkIdsInRandomOrder = shuffle(objectKeys(campersByBunk));
   let groupsToRemove = Math.max(0, unassignedCamperIds.length - unassignedAdminIds.length - unassignedStaffIds.length);
   // First spread the grouping evenly across bunks, then grow groups in bunks that still have ungrouped campers
   // so that uneven bunk sizes can't leave more camper groups than counselors.
-  const groupSizeByBunk: { [bunkNum: number]: number } = {};
-  bunkNumsInRandomOrder.forEach((bunkNum, i) => {
-    const bunksLeft = bunkNumsInRandomOrder.length - i;
-    const groupSize = Math.min(Math.ceil(groupsToRemove / bunksLeft) + 1, campersByBunk[bunkNum].length);
-    groupSizeByBunk[bunkNum] = groupSize;
+  const groupSizeByBunk: Record<UUIDV4, number> = {};
+  bunkIdsInRandomOrder.forEach((bunkId, i) => {
+    const bunksLeft = bunkIdsInRandomOrder.length - i;
+    const groupSize = Math.min(Math.ceil(groupsToRemove / bunksLeft) + 1, campersByBunk[bunkId].length);
+    groupSizeByBunk[bunkId] = groupSize;
     groupsToRemove -= groupSize - 1;
   });
-  bunkNumsInRandomOrder.forEach(bunkNum => {
-    const extra = Math.min(groupsToRemove, campersByBunk[bunkNum].length - groupSizeByBunk[bunkNum]);
-    groupSizeByBunk[bunkNum] += extra;
+  bunkIdsInRandomOrder.forEach(bunkId => {
+    const extra = Math.min(groupsToRemove, campersByBunk[bunkId].length - groupSizeByBunk[bunkId]);
+    groupSizeByBunk[bunkId] += extra;
     groupsToRemove -= extra;
   });
   const camperGroups: (number | number[])[] = [];
-  bunkNumsInRandomOrder.forEach(bunkNum => {
-    const bunkCamperIds = shuffle(campersByBunk[bunkNum]);
-    const groupSize = groupSizeByBunk[bunkNum];
+  bunkIdsInRandomOrder.forEach(bunkId => {
+    const bunkCamperIds = shuffle(campersByBunk[bunkId]);
+    const groupSize = groupSizeByBunk[bunkId];
     if (groupSize >= 2) {
       camperGroups.push(bunkCamperIds.slice(0, groupSize));
       bunkCamperIds.slice(groupSize).forEach(camperId => camperGroups.push(camperId));

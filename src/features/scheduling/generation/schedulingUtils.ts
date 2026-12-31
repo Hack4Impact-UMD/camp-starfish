@@ -100,8 +100,8 @@ export interface AttendeeGroups {
   staff: StaffAttendee[];
   admins: AdminAttendee[];
   attendeesById: Record<number, Attendee>;
-  campersByBunk: Record<number, CamperAttendee[]>;
-  staffByBunk: Record<number, StaffAttendee[]>;
+  campersByBunk: Record<UUIDV4, CamperAttendee[]>;
+  staffByBunk: Record<UUIDV4, StaffAttendee[]>;
 }
 
 export function getAttendeeGroups(attendees: Attendee[]): AttendeeGroups {

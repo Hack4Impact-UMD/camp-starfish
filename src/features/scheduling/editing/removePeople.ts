@@ -2,7 +2,7 @@ import { ActivityWithAssignments, Block, SectionSchedule } from "@/types/schedul
 import { UUIDV4 } from "@/types/utils/idTypes";
 import { AssignmentField, getAssignmentList, isSameAssignmentList } from "./moveAssignment";
 
-// Not bunkNums: those are bunk numbers, which can equal a person's ID
+// Not bunkIds: those are bunks, not people
 const PERSON_FIELDS = ["camperIds", "staffIds", "adminIds"] as const satisfies readonly AssignmentField[];
 
 /** Everyone the schedule lists (in activities and periods off) who isn't one of the given attendees, e.g. because they were removed from the session. */
@@ -18,7 +18,7 @@ export function getPeopleNotInSession(schedule: SectionSchedule, sessionAttendee
   return [...new Set(listedIds)].filter((id) => !attendeeIds.has(id)).sort((a, b) => a - b);
 }
 
-/** Returns a copy of the schedule without the given people. Bunk numbers and everyone else keep their place and order. */
+/** Returns a copy of the schedule without the given people. Bunks and everyone else keep their place and order. */
 export function removePeopleFromSchedule(schedule: SectionSchedule, personIds: number[]): SectionSchedule {
   const removedIds = new Set(personIds);
   const withoutRemoved = (ids: number[]) => ids.filter((id) => !removedIds.has(id));
