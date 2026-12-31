@@ -43,7 +43,10 @@ type EditSectionModalProps =
 export function EditSectionModal(props: EditSectionModalProps) {
   const { sessionId, sectionId, initialStartDate, initialEndDate } = props;
   const sessionQuery = useSession(sessionId);
-  const sectionQuery = useQuery({...sectionQueryOptions(sessionId, sectionId ?? ""), enabled: !!sectionId})
+  const sectionQuery = useQuery({
+    ...sectionQueryOptions(sessionId, sectionId ?? ""),
+    enabled: !!sectionId,
+  });
 
   // Errors only matter without data: replacing the form when a background refetch fails would lose unsaved edits
   if (sessionQuery.isError && !sessionQuery.data) {
@@ -53,7 +56,12 @@ export function EditSectionModal(props: EditSectionModalProps) {
   } else if (!sessionQuery.data || (sectionId && !sectionQuery.data)) {
     return <LoadingAnimation />;
   } else if (sectionId && sectionQuery.data) {
-    return <EditSectionModalContent session={sessionQuery.data} section={sectionQuery.data} />;
+    return (
+      <EditSectionModalContent
+        session={sessionQuery.data}
+        section={sectionQuery.data}
+      />
+    );
   }
   return (
     <EditSectionModalContent
@@ -115,10 +123,12 @@ export function EditSectionModalContent(props: EditSectionModalContentProps) {
           sessionId: section.sessionId,
           sectionId: section.id,
           name: section.name !== trimmedName ? trimmedName : undefined,
-          startDate: moment(dateRange[0]).isSame(section.startDate, "day") ? undefined : moment(dateRange[0]),
-          endDate: moment(dateRange[1]).isSame(section.endDate, "day") ? undefined : moment(dateRange[1]),
-          type: scheduleType !== section.type ? scheduleType : undefined,
-          expectedType: section.type,
+          startDate: moment(dateRange[0]).isSame(section.startDate, "day")
+            ? undefined
+            : moment(dateRange[0]),
+          endDate: moment(dateRange[1]).isSame(section.endDate, "day")
+            ? undefined
+            : moment(dateRange[1]),
         },
         {
           onSuccess: () => modals.closeAll(),
@@ -216,20 +226,25 @@ export function EditSectionModalContent(props: EditSectionModalContentProps) {
           allowSingleDateInRange
         />
 
-        <Radio.Group
-          label="Schedule Type"
-          value={scheduleType}
-          onChange={(newScheduleType) =>
-            setScheduleType(newScheduleType as SectionType)
-          }
-        >
-          <Stack className="gap-xs">
-            {sectionTypes.map((type: SectionType) => (
-              <Radio key={type} value={type} label={getFullSectionTypeName(type)} />
-            ))}
-          </Stack>
-        </Radio.Group>
-
+        {!isEditMode && (
+          <Radio.Group
+            label="Schedule Type"
+            value={scheduleType}
+            onChange={(newScheduleType) =>
+              setScheduleType(newScheduleType as SectionType)
+            }
+          >
+            <Stack className="gap-xs">
+              {sectionTypes.map((type: SectionType) => (
+                <Radio
+                  key={type}
+                  value={type}
+                  label={getFullSectionTypeName(type)}
+                />
+              ))}
+            </Stack>
+          </Radio.Group>
+        )}
         {willResetSchedule && (
           <Alert color="warning" title="This will reset the section">
             Changing the schedule type permanently deletes this section&apos;s
@@ -254,7 +269,13 @@ export function EditSectionModalContent(props: EditSectionModalContentProps) {
                 ? updateSectionMutation.isPending
                 : createSectionMutation.isPending
             }
-            disabled={!trimmedName || !dateRange[0] || !dateRange[1] || !scheduleType || mutationIsPending}
+            disabled={
+              !trimmedName ||
+              !dateRange[0] ||
+              !dateRange[1] ||
+              !scheduleType ||
+              mutationIsPending
+            }
           >
             {isEditMode ? "Update Section" : "Create Section"}
           </Button>
