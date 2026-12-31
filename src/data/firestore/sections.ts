@@ -1,7 +1,6 @@
 import { db } from "@/config/firebase";
 import { CommonSection, SchedulingSection, Section } from "@/types/sessions/sessionTypes";
 import { SectionDoc } from "./types/documents";
-import { v4 as uuid } from "uuid";
 import {
   doc,
   collection,

@@ -1,6 +1,6 @@
 import { compareRanks } from "@/features/scheduling/activityPreferences/activityPreferencesUtils";
 import { StaffAttendee, CamperAttendee, AdminAttendee, Attendee, DaysOffSchedule, Section } from "@/types/sessions/sessionTypes";
-import { ActivityPreferences, BundleActivityWithAssignments, BundleBlock, BundleSectionSchedule, IndividualActivityPreferences } from "@/types/scheduling/schedulingTypes";
+import { BundleActivityWithAssignments, BundleBlock, BundleSectionSchedule, IndividualActivityPreferences } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToIndividualActivityAssignments, getYesYesListGroups } from "./schedulingUtils";
 import { getBlocksInOrder } from "@/types/scheduling/schedulingUtils";

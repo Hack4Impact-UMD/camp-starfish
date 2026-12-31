@@ -1,43 +1,13 @@
 "use client";
 
-import attendeeDirectoryQueriesOptions from "@/features/sessions/attendees/hooks/attendeeDirectoryQueriesOptions";
 import { activityPreferencesQueryOptions } from "@/hooks/activityPreferences/useActivityPreferences";
-import { Name } from "@/types/people/personTypes";
-import { AgeGroup, PersonDirectory } from "@/types/sessions/sessionTypes";
-import { UUIDV4, UUIDV4Schema } from "@/types/utils/idTypes";
-import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
+import { AgeGroup } from "@/types/sessions/sessionTypes";
 import { useSuspenseQueries } from "@tanstack/react-query";
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
-import { useMemo } from "react";
-import * as SchedulingUtils from "@/types/scheduling/schedulingUtils";
-import * as SessionUtils from "@/types/sessions/sessionUtils";
 import { sectionScheduleQueryOptions } from "@/hooks/schedules/useSectionSchedule";
-import { ActionIcon, NumberInput, ScrollArea, Table, Text, Tooltip } from "@mantine/core";
-import { sessionQueryOptions } from "@/hooks/sessions/useSession";
-import { useForm } from "@tanstack/react-form";
-import { getFullName } from "@/types/people/personUtils";
-import {
-  isBundleActivity,
-  isBundleSectionSchedule,
-  isIndividualActivityAssignments,
-  isJamboreeActivity,
-  isNonBunkJamboreeSectionSchedule,
-} from "@/types/scheduling/schedulingTypeGuards";
 import {
   BunkActivityPreferences,
   IndividualActivityPreferences,
 } from "@/types/scheduling/schedulingTypes";
-import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
-import classNames from "classnames";
-import z from "zod";
-import useUpdateActivityPreferences from "../../hooks/useUpdateActivityPreferences";
-import { MdSave } from "react-icons/md";
-import ActivityPreferencesTableContent from "./ActivityPreferencesTableContent";
 import IndividualAssignmentsActivityPreferencesTable from "./IndividualAssignmentsActivityPreferencesTable";
 import BunkAssignmentsActivityPreferencesTable from "./BunkAssignmentsActivityPreferencesTable";
 

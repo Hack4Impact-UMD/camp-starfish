@@ -33,7 +33,6 @@ import { getDayNumOfSession } from "@/types/sessions/sessionUtils";
 import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import { UUIDV4 } from "@/types/utils/idTypes";
 import useBunkList from "@/hooks/bunks/useBunkList";
-import { toRecord } from "@/utils/data/toRecord";
 import { isStaffAttendee } from "@/types/sessions/sessionTypeGuards";
 
 interface NightScheduleTableProps {

@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Text, Title } from "@mantine/core";
+import { Alert, Button, Checkbox, Text } from "@mantine/core";
 import { useAuth } from "@/features/auth/useAuth";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { Session, SchedulingSection } from "@/types/sessions/sessionTypes";
@@ -9,8 +9,8 @@ import {
   ScheduleChangedSincePublishError,
   usePublishSectionSchedule,
 } from "@/features/scheduling/publishing/publishSectionSchedule";
-import useSession, { sessionQueryOptions } from "@/hooks/sessions/useSession";
-import useSection, { sectionQueryOptions } from "@/hooks/sections/useSection";
+import useSession from "@/hooks/sessions/useSession";
+import useSection from "@/hooks/sections/useSection";
 import DownloadDaySchedulePDFButton from "@/features/scheduling/exporting/DownloadDaySchedulePDFButton";
 import { isCommonSection } from "@/types/sessions/sessionTypeGuards";
 import ActivityGrid from "@/components/ActivityGrid/ActivityGrid";
@@ -23,10 +23,7 @@ import useSaveSectionSchedule, {
 } from "@/features/scheduling/generation/hooks/useSaveSectionSchedule";
 import openConfirmationModal from "./modals/ConfirmationModal";
 import useNotifications from "@/features/notifications/useNotifications";
-import useUnsavedChangesWarning, {
-  UNSAVED_CHANGES_GUARD_ATTRIBUTE,
-} from "@/hooks/useUnsavedChangesWarning";
-import PageContainer from "@/components/PageContainer";
+import useUnsavedChangesWarning from "@/hooks/useUnsavedChangesWarning";
 import useSectionSchedule from "@/hooks/schedules/useSectionSchedule";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import useBunkList from "@/hooks/bunks/useBunkList";
@@ -35,10 +32,6 @@ import useSectionList from "@/hooks/sections/useSectionList";
 import { getPeopleNotInSession, removePeopleFromSchedule } from "@/features/scheduling/editing/removePeople";
 import { attendeeIds } from "@/types/sessions/sessionUtils";
 import { validateSectionSchedule } from "@/features/scheduling/validation/validateSectionSchedule";
-import { useSuspenseQueries } from "@tanstack/react-query";
-import moment from "moment";
-import Link from "next/link";
-
 
 interface SectionSchedulePageProps {
   sessionId: string;

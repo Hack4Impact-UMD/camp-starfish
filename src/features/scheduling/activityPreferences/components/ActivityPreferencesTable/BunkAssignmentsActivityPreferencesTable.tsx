@@ -2,14 +2,12 @@ import {
   BunkActivityPreferences,
   BunkJamboreeSectionSchedule,
 } from "@/types/scheduling/schedulingTypes";
-import { UUIDV4, UUIDV4Schema } from "@/types/utils/idTypes";
-import z from "zod";
+import { UUIDV4 } from "@/types/utils/idTypes";
 import { ActivityPreferencesFormValueSchema, BunkAssignmentsActivityPreferencesFormKey } from "./formValidators";
 import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { bunkListQueryOptions } from "@/hooks/bunks/useBunkList";
 import { useMemo } from "react";
-import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
-import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
+import { objectEntries, objectKeys, objectValues } from "@/utils/types/typeUtils";
 import { useForm } from "@tanstack/react-form";
 import useUpdateActivityPreferences from "../../hooks/useUpdateActivityPreferences";
 import {
@@ -57,7 +55,7 @@ export default function BunkActivityActivityPreferencesTable(
     BunkAssignmentsActivityPreferencesFormKey,
     number | string
   > = {};
-  objectEntries(activityPreferences.blocks).forEach(([blockId, blockPrefs]) =>
+  objectValues(activityPreferences.blocks).forEach((blockPrefs) =>
     objectEntries(blockPrefs).forEach(([bunkId, bunkPrefs]) =>
       objectEntries(bunkPrefs).forEach(
         ([activityId, pref]) =>
