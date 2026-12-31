@@ -10,7 +10,7 @@ import {
 import { IndividualActivityPreferences, NonBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToIndividualActivityAssignments, getYesYesListGroups } from "./schedulingUtils";
-import { objectEntries, objectKeys, objectValues } from "@/utils/types/typeUtils";
+import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
 import { dayOffsDuringSection } from "@/features/scheduling/validation/validationUtils";
 
 interface GenerateNonBunkJamboreeScheduleRequest {
@@ -74,11 +74,11 @@ export function generateNonBunkJamboreeSchedule(req: GenerateNonBunkJamboreeSche
     const maxCampersPerActivity = Math.ceil(sortedCampers.length / Object.values(block.activities).length);
     for (const camper of sortedCampers) {
       const camperPrefs = sectionActivityPreferences.blocks[blockId]?.[camper.attendeeId] ?? {};
-      let eligibleActivities = Object.values(block.activities).filter((activity) => activity.camperIds.length < maxCampersPerActivity && canBeAssignedToIndividualActivityAssignments(camper, activity));
+      let eligibleActivities = objectEntries(block.activities).filter(([_activityId, activity]) => activity.camperIds.length < maxCampersPerActivity && canBeAssignedToIndividualActivityAssignments(camper, activity));
       if (eligibleActivities.length === 0) {
-        eligibleActivities = objectValues(block.activities);
+        eligibleActivities = objectEntries(block.activities);
       }
-      const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs as Record<string, number>, a.name, b.name))[0];
+      const [_chosenActivityId, chosenActivity] = eligibleActivities.sort(([activityIdA], [activityIdB]) => compareRanks(camperPrefs, activityIdA, activityIdB))[0];
       chosenActivity.camperIds.push(camper.attendeeId);
     }
   }

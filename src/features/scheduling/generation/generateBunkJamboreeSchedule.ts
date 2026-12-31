@@ -12,7 +12,7 @@ import { BunkActivityPreferences, BunkJamboreeSectionSchedule } from "@/types/sc
 import shuffle from "@/utils/data/shuffle";
 import { canBeAssignedToBunkAssignments, getYesYesListGroups } from "./schedulingUtils";
 import { toRecord } from "@/utils/data/toRecord";
-import { objectEntries, objectKeys, objectValues } from "@/utils/types/typeUtils";
+import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
 import { isEmptyBunk } from "@/types/sessions/sessionUtils";
 import { dayOffsDuringSection } from "@/features/scheduling/validation/validationUtils";
 
@@ -83,11 +83,11 @@ export function generateBunkJamboreeSchedule(req: GenerateBunkJamboreeScheduleRe
       const bunkMembers: (CamperAttendee | StaffAttendee | undefined)[] = [...bunk.camperIds.map((camperId: number) => campersById[camperId]), ...bunk.counselorIds.map((counselorId: number) => staffById[counselorId])];
       const bunkMembersById = toRecord(bunkMembers.filter(bunkMember => bunkMember !== undefined), bunkMember => bunkMember.attendeeId);
       const bunkPrefs = bunkActivityPreferences.blocks[blockId]?.[bunk.bunkId] ?? {};
-      let eligibleActivities = Object.values(block.activities).filter((activity) => activity.bunkIds.length < maxBunksPerActivity && canBeAssignedToBunkAssignments(bunk, activity, bunksById, bunkMembersById));
+      let eligibleActivities = objectEntries(block.activities).filter(([_activityId, activity]) => activity.bunkIds.length < maxBunksPerActivity && canBeAssignedToBunkAssignments(bunk, activity, bunksById, bunkMembersById));
       if (eligibleActivities.length === 0) {
-        eligibleActivities = objectValues(block.activities);
+        eligibleActivities = objectEntries(block.activities);
       }
-      const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(bunkPrefs as Record<string, number>, a.name, b.name))[0];
+      const [_chosenActivityId, chosenActivity] = eligibleActivities.sort(([activityIdA], [activityIdB]) => compareRanks(bunkPrefs, activityIdA, activityIdB))[0];
       chosenActivity.bunkIds.push(bunk.bunkId);
     }
   }

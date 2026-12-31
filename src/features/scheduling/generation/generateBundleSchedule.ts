@@ -147,21 +147,21 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
     for (const ageGroupCampers of partitionByAgeGroup(unassignedCampers)) {
       if (ageGroupCampers.length === 0) continue;
       const ageGroup = ageGroupCampers[0].ageGroup;
-      const regularActivities = Object.values(block.activities).filter(activity => !isSpecialActivity(activity) && activity.ageGroup === ageGroup);
-      const candidateActivities = regularActivities.length > 0 ? regularActivities : Object.values(block.activities).filter(activity => activity.ageGroup === ageGroup);
+      const regularActivities = objectEntries(block.activities).filter(([_activityId, activity]) => !isSpecialActivity(activity) && activity.ageGroup === ageGroup);
+      const candidateActivities = regularActivities.length > 0 ? regularActivities : objectEntries(block.activities).filter(([_activityId, activity]) => activity.ageGroup === ageGroup);
       if (candidateActivities.length === 0) continue;
       const sortedCampers = shuffle(ageGroupCampers).sort((a, b) => b.snapshot.dateOfBirth.diff(a.snapshot.dateOfBirth, "years"));
       const maxCampersPerActivity = Math.ceil(sortedCampers.length / candidateActivities.length);
       for (const camper of sortedCampers) {
         const camperPrefs = camperActivityPreferences.blocks[blockId]?.[camper.attendeeId] ?? {};
-        let eligibleActivities = candidateActivities.filter((activity) => activity.camperIds.length < maxCampersPerActivity && canBeAssignedToIndividualActivityAssignments(camper, activity));
+        let eligibleActivities = candidateActivities.filter(([_activityId, activity]) => activity.camperIds.length < maxCampersPerActivity && canBeAssignedToIndividualActivityAssignments(camper, activity));
         if (eligibleActivities.length === 0) {
-          eligibleActivities = candidateActivities.filter((activity) => activity.camperIds.length < maxCampersPerActivity);
+          eligibleActivities = candidateActivities.filter(([_activityId, activity]) => activity.camperIds.length < maxCampersPerActivity);
         }
         if (eligibleActivities.length === 0) {
           eligibleActivities = candidateActivities;
         }
-        const chosenActivity = eligibleActivities.sort((a, b) => compareRanks(camperPrefs as Record<string, number>, a.programAreaId, b.programAreaId))[0];
+        const [_chosenActivityId, chosenActivity] = eligibleActivities.sort(([activityIdA], [activityIdB]) => compareRanks(camperPrefs, activityIdA, activityIdB))[0];
         chosenActivity.camperIds.push(camper.attendeeId);
       }
     }

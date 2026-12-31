@@ -4,7 +4,7 @@ import { batchGetPersonDocs } from "../../../data/firestore/people";
 import { toRecord } from "@/utils/data/toRecord";
 import { ActivityPreferencesDoc, AdminAttendeeDoc, CamperAttendeeDoc, DaysOffScheduleDoc, StaffAttendeeDoc } from "@/data/firestore/types/documents";
 import { FieldValue, Timestamp, Transaction, UpdateData } from "firebase-admin/firestore";
-import { ActivityPreferences, BundleSectionSchedule, BunkJamboreeSectionSchedule, IndividualActivityPreferences, SectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { ActivityPreferences, AssigneeActivityPreferences, BundleSectionSchedule, BunkJamboreeSectionSchedule, IndividualActivityPreferences, SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { uniqueArray } from "@/utils/data/unique";
 import { Person } from "@/types/people/personTypes";
 import { batchGetAttendeeDocs, createAttendeeDoc, deleteAttendeeDoc, getAttendeeDocIfExists, updateAttendeeDoc } from "../../../data/firestore/attendees";
@@ -13,7 +13,7 @@ import { batchGetActivityPreferencesDocsIfExist, updateActivityPreferencesDoc } 
 import { batchGetSectionScheduleDocsIfExist } from "../../../data/firestore/sectionSchedules";
 import { getSessionDoc, getSessionDocIfExists, updateSessionDoc } from "../../../data/firestore/sessions";
 import { getDaysOffScheduleDocIfExists, updateDaysOffScheduleDoc } from "../../../data/firestore/daysOffSchedules";
-import { objectEntries, objectKeys, objectValues } from "@/utils/types/typeUtils";
+import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
 import { Attendee, Session } from "@/types/sessions/sessionTypes";
 import { hasAttendee } from "@/types/sessions/sessionUtils";
 import { batchGetBunkDocs, listBunkDocs, setBunkDoc } from "../../../data/firestore/bunks";
@@ -170,9 +170,9 @@ function addAttendeesToBunks(attendeeRequests: (CreateCamperAttendeeRequest | Cr
   });
 }
 
-// Written as one map per camper or bunk so activity names containing "." stay literal keys instead of nested field paths
-function defaultActivityPreferences(activityKeys: string[]): { [activityKey: string]: number } {
-  return Object.fromEntries(activityKeys.map(activityKey => [activityKey, Infinity]));
+/** Every activity starts out unranked. */
+function defaultActivityPreferences(activityIds: UUIDV4[]): AssigneeActivityPreferences {
+  return Object.fromEntries(activityIds.map(activityId => [activityId, Infinity]));
 }
 
 function addAttendeesToBundleActivityPreferences(sectionSchedule: BundleSectionSchedule, activityPreferences: ActivityPreferences, camperRequests: CreateCamperAttendeeRequest[]): UpdateData<ActivityPreferencesDoc> {
@@ -182,17 +182,17 @@ function addAttendeesToBundleActivityPreferences(sectionSchedule: BundleSectionS
   for (const blockId of objectKeys(sectionSchedule.blocks)) {
     for (const camper of navCampers) {
       if (camper.attendeeId in (activityPreferences.blocks[blockId] ?? {})) continue;
-      const activityKeys = objectValues(sectionSchedule.blocks[blockId].activities).filter(act => act.ageGroup === "NAV").map(activity => activity.programAreaId);
-      if (activityKeys.length === 0) continue;
+      const activityIds = objectEntries(sectionSchedule.blocks[blockId].activities).filter(([_activityId, activity]) => activity.ageGroup === "NAV").map(([activityId]) => activityId);
+      if (activityIds.length === 0) continue;
       // @ts-ignore - TypeScript can't type dynamic field paths
-      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityKeys);
+      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityIds);
     }
     for (const camper of ocpCampers) {
       if (camper.attendeeId in (activityPreferences.blocks[blockId] ?? {})) continue;
-      const activityKeys = Object.values(sectionSchedule.blocks[blockId].activities).filter(act => act.ageGroup === "OCP").map(activity => activity.programAreaId);
-      if (activityKeys.length === 0) continue;
+      const activityIds = objectEntries(sectionSchedule.blocks[blockId].activities).filter(([_activityId, activity]) => activity.ageGroup === "OCP").map(([activityId]) => activityId);
+      if (activityIds.length === 0) continue;
       // @ts-ignore - TypeScript can't type dynamic field paths
-      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityKeys);
+      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityIds);
     }
   }
   return updates;
@@ -204,10 +204,10 @@ function addAttendeesToBunkJamboreeActivityPreferences(sectionSchedule: BunkJamb
   for (const blockId of objectKeys(sectionSchedule.blocks)) {
     for (const bunkId of bunkIds) {
       if (bunkId in (activityPreferences.blocks[blockId] ?? {})) continue;
-      const activityKeys = objectValues(sectionSchedule.blocks[blockId].activities).map(activity => activity.name);
-      if (activityKeys.length === 0) continue;
+      const activityIds = objectKeys(sectionSchedule.blocks[blockId].activities);
+      if (activityIds.length === 0) continue;
       // @ts-ignore - TypeScript can't type dynamic field paths
-      updates[`blocks.${blockId}.${bunkId}`] = defaultActivityPreferences(activityKeys);
+      updates[`blocks.${blockId}.${bunkId}`] = defaultActivityPreferences(activityIds);
     }
   }
   return updates;
@@ -218,10 +218,10 @@ function addAttendeesToNonBunkJamboreeActivityPreferences(sectionSchedule: Secti
   for (const blockId of objectKeys(sectionSchedule.blocks)) {
     for (const camper of camperRequests) {
       if (camper.attendeeId in (activityPreferences.blocks[blockId] ?? {})) continue;
-      const activityKeys = objectValues(sectionSchedule.blocks[blockId].activities).map(activity => activity.name);
-      if (activityKeys.length === 0) continue;
+      const activityIds = objectKeys(sectionSchedule.blocks[blockId].activities);
+      if (activityIds.length === 0) continue;
       // @ts-ignore - TypeScript can't type dynamic field paths
-      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityKeys);
+      updates[`blocks.${blockId}.${camper.attendeeId}`] = defaultActivityPreferences(activityIds);
     }
   }
   return updates;
