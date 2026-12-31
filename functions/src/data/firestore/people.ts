@@ -1,4 +1,6 @@
-import { Person } from "@/types/people/personTypes";
+import { Counselor, Person } from "@/types/people/personTypes";
+import { isCamper } from "@/types/people/personTypeGuards";
+import { COUNSELOR_ROLES, isSameEmail } from "@/types/people/personUtils";
 import { PersonDoc } from "@/data/firestore/types/documents";
 import {
   Transaction,
@@ -21,7 +23,8 @@ function fromFirestore(snapshot: DocumentSnapshot<PersonDoc, PersonDoc> | QueryD
   return {
     id: Number(snapshot.ref.id),
     ...personDoc,
-    dateOfBirth: moment(personDoc.dateOfBirth.toDate())
+    dateOfBirth: moment(personDoc.dateOfBirth.toDate()),
+    ...{ uidLinkedAt: personDoc.uidLinkedAt && moment(personDoc.uidLinkedAt.toDate()) }
   }
 }
 
@@ -35,18 +38,21 @@ export async function batchGetPersonDocs(ids: number[], transaction?: Transactio
   return snapshots.map(fromFirestore);
 }
 
-export async function getPersonDocByEmail(email: string, transaction?: Transaction): Promise<Person> {
+export async function getPersonDocIfExists(id: number, transaction: Transaction): Promise<Person | undefined> {
+  return (await batchGetPersonDocs([id], transaction))[0];
+}
+
+/**
+ * Finds the counselors with an email, ignoring case. Firestore can't query that way and older documents may hold
+ * mixed-case emails, so this reads every counselor (campers have no email).
+ */
+export async function listCounselorDocsByEmail(email: string, transaction?: Transaction): Promise<Counselor[]> {
   const snapshots = await executeQuery<PersonDoc>(adminDb.collection(RootLevelCollection.PEOPLE) as CollectionReference<PersonDoc, PersonDoc>, {
     transaction,
-    queryOptions: {
-      where: [{ fieldPath: 'email', operation: '==', value: email }],
-      limit: 1,
-    },
-  })
-  if (snapshots.length === 0) {
-    throw new Error("No person with email found");
-  }
-  return fromFirestore(snapshots[0]);
+    queryOptions: { where: [{ fieldPath: 'role', operation: 'in', value: COUNSELOR_ROLES }] },
+  });
+  // Matches before mapping, so an incomplete document of someone else can't make every lookup fail
+  return snapshots.filter(snapshot => isSameEmail(snapshot.data().email ?? "", email)).map(fromFirestore).filter(person => !isCamper(person));
 }
 
 export async function createPersonDoc(id: number, person: WithFieldValue<PersonDoc>, instance?: Transaction | WriteBatch): Promise<void> {

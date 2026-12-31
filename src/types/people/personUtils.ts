@@ -5,6 +5,10 @@ export function getFullName(name: Name) {
   return `${name.firstName} ${name.middleName ? `${name.middleName} ` : ''}${name.lastName}`
 }
 
+export function isSameEmail(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 export const ALL_ROLES: Role[] = ["CAMPER", "STAFF", "ADMIN"];
 export const COUNSELOR_ROLES: CounselorRole[] = ["STAFF", "ADMIN"];
 export const ATTENDEE_ROLES: AttendeeRole[] = ["CAMPER", "STAFF", "ADMIN"];

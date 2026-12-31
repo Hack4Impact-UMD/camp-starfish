@@ -37,6 +37,7 @@ import ErrorPage from "../error";
 import openUploadPeopleCsvModal from "@/components/UploadPeopleCsvModal/UploadPeopleCsvModal";
 import PageContainer from "@/components/PageContainer";
 import TablePagination from "@/components/TablePagination";
+import PersonRowActions from "@/features/personManagement/components/PersonRowActions";
 
 const ROLE_COLORS: Record<Role, string> = {
   ADMIN: "error",
@@ -82,6 +83,13 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
         cell: (info) => <Text size="sm">{info.getValue<string>() || "—"}</Text>,
       },
       {
+        id: "middleName",
+        // Never undefined, since search only covers columns whose first row holds text
+        accessorFn: (row) => row.name.middleName ?? "",
+        header: "MIDDLE NAME",
+        cell: (info) => <Text size="sm">{info.getValue<string>() || "—"}</Text>,
+      },
+      {
         id: "lastName",
         accessorFn: (row) => row.name.lastName,
         header: "LAST NAME",
@@ -107,6 +115,11 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
         },
         enableSorting: false,
       },
+      {
+        id: "actions",
+        header: "ACTIONS",
+        cell: (info) => <PersonRowActions person={info.row.original} />,
+      },
     ],
     [],
   );
@@ -122,7 +135,17 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
+    // Would jump back to the first page whenever people refetch, e.g. after editing one. Filters reset the page themselves.
+    autoResetPageIndex: false,
   });
+
+  const resetPage = () => setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+
+  // The last page can disappear when people are deleted
+  const pageCount = Math.max(table.getPageCount(), 1);
+  if (pagination.pageIndex >= pageCount) {
+    setPagination((prev) => ({ ...prev, pageIndex: pageCount - 1 }));
+  }
 
   const sortValue = sorting[0]?.id ?? "";
   const hasFilters = !!globalFilter || !!roleFilter;
@@ -149,13 +172,19 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
             <TextInput
               placeholder="Search people..."
               value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
+              onChange={(e) => {
+                setGlobalFilter(e.target.value);
+                resetPage();
+              }}
               leftSection={<MdSearch size={16} />}
               w={280}
             />
             <Radio.Group
               value={roleFilter ?? ""}
-              onChange={(v) => setRoleFilter(v || null)}
+              onChange={(v) => {
+                setRoleFilter(v || null);
+                resetPage();
+              }}
               aria-label="Filter by role"
             >
               <Group gap="md">
@@ -180,7 +209,10 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
                 ]}
                 defaultValue={"firstName"}
                 value={sortValue}
-                onChange={(v) => setSorting(v ? [{ id: v, desc: false }] : [])}
+                onChange={(v) => {
+                  setSorting(v ? [{ id: v, desc: false }] : []);
+                  resetPage();
+                }}
                 w={150}
                 allowDeselect={false}
               />
@@ -192,6 +224,7 @@ export function PeoplePageContent({ people }: PeoplePageContentProps) {
                 onClick={() => {
                   setGlobalFilter("");
                   setRoleFilter(null);
+                  resetPage();
                 }}
               >
                 Clear

@@ -22,6 +22,15 @@ export function parseCalendarDay(day: string | { toDate: () => Date }): Moment {
   return typeof day === "string" ? moment(day, CALENDAR_DAY_FORMAT, true) : moment(day.toDate());
 }
 
+/**
+ * Reads a date typed as MM/DD/YYYY and returns it as YYYY-MM-DD, or null if it isn't a full, real date since 1900.
+ * The default parser of DateInput also turns "03/15" into a date in 2001, and "2/30/2012" into March 1.
+ */
+export function parseTypedDate(value: string): string | null {
+  const date = moment(value.trim(), ["MM/DD/YYYY", "M/D/YYYY", "MM/D/YYYY", "M/DD/YYYY"], true);
+  return date.isValid() && date.year() >= 1900 ? formatCalendarDay(date) : null;
+}
+
 export const TimeOnlyMomentSchema = z.custom<Moment>((obj: unknown) => isMoment(obj) && obj.isValid() && obj.year() === 1970 && obj.month() === 0 && obj.date() === 1).brand("TimeOnlyMoment");
 export type TimeOnlyMoment = z.infer<typeof TimeOnlyMomentSchema>;
 export function asTimeOnlyMoment(moment: Moment): TimeOnlyMoment {

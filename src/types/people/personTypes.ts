@@ -20,6 +20,7 @@ export interface Camper extends BasePerson {
 interface BaseCounselor extends BasePerson {
   role: CounselorRole;
   uid?: string;
+  uidLinkedAt?: Moment;
   email: string;
   nonoListIds: number[];
   yesyesListIds: number[];

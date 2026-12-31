@@ -10,12 +10,17 @@ import useParseCounselorCsv from "@/features/personManagement/useParseCounselorC
 import useProcessCounselorCsv from "@/features/personManagement/useProcessCounselorCsv";
 import useProcessCamperCsv from "@/features/personManagement/useProcessCamperCsv";
 import { MBToBytes } from "@/utils/fileUtils";
-import { Button, Loader, Radio, ScrollArea, Text, Title } from "@mantine/core";
+import { Alert, Button, Loader, Radio, ScrollArea, Select, Text, Title } from "@mantine/core";
 import { Dropzone, DropzoneProps } from "@mantine/dropzone";
 import { modals } from "@mantine/modals";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { MdOutlineFileUpload } from "react-icons/md";
 import { CounselorRole, Gender } from "@/types/people/personTypes";
+import { GENDERS, getFullName } from "@/types/people/personUtils";
+import usePersonList from "@/hooks/people/usePersonList";
+import { ProcessPeopleCsvResponse } from "@/hooks/people/types";
+import useNotifications from "@/features/notifications/useNotifications";
+import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
 import CounselorPeopleInputTable from "./CounselorPeopleInputTable";
 import { Moment } from "moment";
 import CamperPeopleInputTable from "./CamperPeopleInputTable";
@@ -24,6 +29,12 @@ const peopleCsvTypeToLabel: Record<PeopleCsvType, string> = {
   CAMPER: "Campers",
   COUNSELOR: "Counselors (Admins + Staff)",
 };
+
+const MAX_NAMES_IN_NOTIFICATION = 5;
+
+function getPeople(data: ParsedPeopleCsvData) {
+  return isParsedCamperCsvData(data) ? data.campers : data;
+}
 
 export function UploadPeopleCsvModal() {
   const [csvFile, setCsvFile] = useState<File | null>(null);
@@ -40,10 +51,27 @@ export function UploadPeopleCsvModal() {
 
   const parseCamperCsvMutation = useParseCamperCsv();
   const parseCounselorCsvMutation = useParseCounselorCsv();
-  const parsedData: ParsedPeopleCsvData | undefined =
+  const csvData: ParsedPeopleCsvData | undefined =
     csvType === "CAMPER"
       ? parseCamperCsvMutation.data
       : parseCounselorCsvMutation.data;
+
+  // People who already exist are skipped by the upload anyway, so there's no need to fill in their missing fields
+  const { data: existingPeople } = usePersonList();
+  const { success } = useNotifications();
+  const { parsedData, skippedPeople } = useMemo(() => {
+    const existingIds = new Set(existingPeople?.map((person) => person.id));
+    const isNew = ({ id }: { id: number }) => !existingIds.has(id);
+    if (!csvData) return { parsedData: undefined, skippedPeople: [] };
+    const parsedData: ParsedPeopleCsvData = isParsedCamperCsvData(csvData)
+      ? { campers: csvData.campers.filter(isNew) }
+      : csvData.filter(isNew);
+    return {
+      parsedData,
+      skippedPeople: getPeople(csvData).filter((person) => !isNew(person)),
+    };
+  }, [csvData, existingPeople]);
+  const newPeople = parsedData ? getPeople(parsedData) : [];
 
   const processCamperCsvMutation = useProcessCamperCsv();
   const processCounselorCsvMutation = useProcessCounselorCsv();
@@ -136,6 +164,34 @@ export function UploadPeopleCsvModal() {
     }
   };
 
+  const fillEmptyGenders = (gender: Gender | null) =>
+    setGenderSelects((prev) =>
+      Object.fromEntries(
+        objectEntriesWithNumberKeys(prev).map(([id, current]) => [
+          id,
+          current ?? gender,
+        ]),
+      ),
+    );
+
+  const handleUploaded = ({ skippedIds }: ProcessPeopleCsvResponse) => {
+    modals.closeAll();
+    const numCreated =
+      new Set(newPeople.map((person) => person.id)).size - skippedIds.length;
+    // People created by someone else since the list of people loaded go first, since they weren't shown before uploading
+    const skippedNames = [
+      ...newPeople.filter((person) => skippedIds.includes(person.id)),
+      ...skippedPeople,
+    ].map((person) => getFullName(person.name));
+    const numUnlisted = skippedNames.length - MAX_NAMES_IN_NOTIFICATION;
+    success(
+      `${numCreated} ${numCreated === 1 ? "person" : "people"} created.` +
+        (skippedNames.length > 0
+          ? ` Skipped because they already exist: ${skippedNames.slice(0, MAX_NAMES_IN_NOTIFICATION).join(", ")}${numUnlisted > 0 ? ` and ${numUnlisted} more` : ""}.`
+          : ""),
+    );
+  };
+
   const handleSubmit = () => {
     if (!parsedData) {
       return;
@@ -153,7 +209,7 @@ export function UploadPeopleCsvModal() {
             dateOfBirth: dateOfBirthSelects[camper.id],
           })),
         },
-        { onSuccess: () => modals.closeAll() },
+        { onSuccess: handleUploaded },
       );
       processCounselorCsvMutation.reset();
     } else if (
@@ -171,7 +227,7 @@ export function UploadPeopleCsvModal() {
             dateOfBirth: dateOfBirthSelects[counselor.id],
           })),
         },
-        { onSuccess: () => modals.closeAll() },
+        { onSuccess: handleUploaded },
       );
       processCamperCsvMutation.reset();
     }
@@ -224,12 +280,36 @@ export function UploadPeopleCsvModal() {
           {parseCounselorCsvMutation.error.message}
         </Text>
       )}
-      {parsedData && (
+      {skippedPeople.length > 0 && (
+        <Alert
+          color="warning"
+          className="w-full max-w-2xl"
+          title={
+            newPeople.length === 0
+              ? "Everyone in this file already exists"
+              : `Already exist and will be skipped (${skippedPeople.length})`
+          }
+        >
+          <ScrollArea.Autosize className="max-h-[15vh]">
+            {skippedPeople
+              .map((person) => `${getFullName(person.name)} (${person.id})`)
+              .join(", ")}
+          </ScrollArea.Autosize>
+        </Alert>
+      )}
+      {parsedData && newPeople.length > 0 && (
         <>
           <Title order={6}>
             The following people were found. Please provide the missing fields
             before uploading.
           </Title>
+          <Select
+            className="self-start"
+            label="Set all empty genders to"
+            data={GENDERS}
+            value={null}
+            onChange={fillEmptyGenders}
+          />
           <ScrollArea.Autosize className="max-h-[40vh] w-full">
             {isParsedCamperCsvData(parsedData) ? (
               <CamperPeopleInputTable
@@ -256,7 +336,7 @@ export function UploadPeopleCsvModal() {
       <Button
         classNames={{ root: "self-center" }}
         onClick={handleSubmit}
-        disabled={parsedData === undefined || !areAllFieldsFilled()}
+        disabled={newPeople.length === 0 || !areAllFieldsFilled()}
         loading={
           processCamperCsvMutation.isPending ||
           processCounselorCsvMutation.isPending

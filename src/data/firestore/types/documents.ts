@@ -12,6 +12,8 @@ export type PersonDirectoryDoc = Omit<PersonDirectory, "page">;
 
 interface BasePersonDoc {
   uid?: string;
+  /** When uid was set, which is just before the Auth account is created */
+  uidLinkedAt?: Timestamp;
   email?: string;
   name: Name;
   role: Role;

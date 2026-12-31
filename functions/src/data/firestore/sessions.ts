@@ -17,6 +17,7 @@ import {
   getDoc,
   updateDoc,
   executeQuery,
+  FirestoreQueryOptions,
 } from "./firestoreAdminOperations";
 import { RootLevelCollection } from "@/data/firestore/types/collections";
 import { adminDb } from "../../config/firebaseAdminConfig";
@@ -43,8 +44,8 @@ export async function getSessionDocIfExists(id: string, transaction: Transaction
   return snapshot.exists ? fromFirestore(snapshot) : undefined;
 }
 
-export async function listSessionDocs(): Promise<Session[]> {
-  const snapshots = await executeQuery<SessionDoc>(adminDb.collection(RootLevelCollection.SESSIONS) as CollectionReference<SessionDoc, SessionDoc>);
+export async function listSessionDocs(queryOptions: FirestoreQueryOptions<SessionDoc> = {}, transaction?: Transaction): Promise<Session[]> {
+  const snapshots = await executeQuery<SessionDoc>(adminDb.collection(RootLevelCollection.SESSIONS) as CollectionReference<SessionDoc, SessionDoc>, { queryOptions, transaction });
   return snapshots.map(fromFirestore);
 }
 

@@ -8,7 +8,7 @@ import {
 import { Select, Table, Text } from "@mantine/core";
 import { COUNSELOR_ROLES, GENDERS, getFullName } from "@/types/people/personUtils";
 import { Counselor, CounselorRole, Gender } from "@/types/people/personTypes";
-import { DatePickerInput } from "@mantine/dates";
+import { DateInput } from "@mantine/dates";
 import { Moment } from "moment";
 import { useMemo } from "react";
 import { Nullable } from "@/utils/types/typeUtils";
@@ -117,12 +117,14 @@ export default function CounselorPeopleInputTable(
         id: "dateOfBirth",
         header: "Date of Birth",
         cell: (props) => (
-          <DatePickerInput
-            value={props.row.original.dateOfBirth?.toDate()}
+          <DateInput
+            aria-label={`Date of birth of ${getFullName(props.row.original.name)}`}
+            maxDate={new Date()}
+            value={props.row.original.dateOfBirth?.format("YYYY-MM-DD") ?? null}
             onChange={(val) =>
               setDateOfBirthSelects((prev) => ({
                 ...prev,
-                [props.cell.row.original.id]: moment(val),
+                [props.cell.row.original.id]: val ? moment(val) : null,
               }))
             }
           />
