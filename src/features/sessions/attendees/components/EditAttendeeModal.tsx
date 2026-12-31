@@ -28,8 +28,8 @@ function EditAttendeeModal(props: EditAttendeeModalProps) {
   const { attendee, attendees } = props;
   const isCamper = attendee.role === "CAMPER";
 
-  // @ts-expect-error - session.id will never be undefined
-  const bunksQuery = useSuspenseInfiniteQuery(bunkListQueryOptions(session.id));
+  // @ts-expect-error - sessionId is never undefined
+  const bunksQuery = useSuspenseInfiniteQuery(bunkListQueryOptions(attendee.sessionId));
   const bunks = bunksQuery.data;
   const bunksById = toRecord(bunks, bunk => bunk.bunkId);
 
