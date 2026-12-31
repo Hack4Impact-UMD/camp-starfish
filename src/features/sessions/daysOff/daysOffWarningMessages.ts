@@ -1,8 +1,9 @@
 import { DaysOffWarning } from "@/features/scheduling/generation/generateDaysOffSchedule";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
 const DAY_FORMAT = "ddd, MMM D";
 
-export function getDaysOffWarningMessage(warning: DaysOffWarning, getName: (counselorId: number) => string): string {
+export function getDaysOffWarningMessage(warning: DaysOffWarning, getName: (counselorId: number) => string, getBunkNum: (bunkId: UUIDV4) => number): string {
   const getNames = (counselorIds: number[]) => counselorIds.map(getName).join(", ");
   switch (warning.code) {
     case "NO_SESSION_DAYS":
@@ -17,7 +18,7 @@ export function getDaysOffWarningMessage(warning: DaysOffWarning, getName: (coun
       return `No day off in the ${isPartial ? "partial week" : "week"} of ${range}: ${getNames(warning.counselorIds)}.`;
     }
     case "BUNK_WITHOUT_COUNSELORS":
-      return `All staff in bunk ${warning.bunk} are off on ${warning.day.format(DAY_FORMAT)}.`;
+      return `All staff in bunk ${getBunkNum(warning.bunkId)} are off on ${warning.day.format(DAY_FORMAT)}.`;
     case "SECTION_WITHOUT_COUNSELORS":
       return `Every counselor has a day off during ${warning.section.name}, so nobody can be scheduled for it. A day off makes a counselor unavailable for the whole section.`;
     case "SECTION_WITHOUT_ADMINS":
