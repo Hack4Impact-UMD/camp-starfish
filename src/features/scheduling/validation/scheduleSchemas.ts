@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { isMoment, Moment } from "moment";
 import { AGE_GROUPS } from "@/types/sessions/sessionTypes";
+import { UUIDV4Schema } from "@/types/utils/idTypes";
 
-const ids = z.uuidv4();
+const personIds = z.array(z.number().int());
 const baseActivity = {
   name: z.string(),
   description: z.string(),
 };
-const individual = { camperIds: ids, staffIds: ids, adminIds: ids };
+const individual = { camperIds: personIds, staffIds: personIds, adminIds: personIds };
 const individualActivity = z.object({ ...baseActivity, ...individual });
 const bundleActivity = z.object({
   ...baseActivity,
@@ -17,20 +18,20 @@ const bundleActivity = z.object({
 });
 const bunkActivity = z.object({
   ...baseActivity,
-  bunkIds: ids,
-  adminIds: ids,
+  bunkIds: z.array(UUIDV4Schema),
+  adminIds: personIds,
 });
 const block = <T extends z.ZodType>(activity: T) =>
   z.object({
     startTime: z.custom<Moment>((value) => isMoment(value) && value.isValid(), "Expected a valid Moment date"),
     endTime: z.custom<Moment>((value) => isMoment(value) && value.isValid(), "Expected a valid Moment date"),
     activities: z.record(z.string(), activity),
-    periodsOff: ids,
+    periodsOff: personIds,
   });
 const baseSchedule = {
   sessionId: z.string(),
   sectionId: z.string(),
-  alternatePeriodsOff: z.record(z.string(), ids),
+  alternatePeriodsOff: z.record(z.string(), personIds),
 };
 const blocks = <T extends z.ZodType>(activity: T) =>
   z
@@ -54,9 +55,9 @@ export const sectionScheduleSchema = z.discriminatedUnion("type", [ z.object({
 export const nightScheduleSchema = z.object({
   sessionId: z.string(),
   date: z.custom<Moment>((value) => isMoment(value) && value.isValid(), "Expected a valid Moment date"),
-  bunks: z.record(z.string().regex(/^\d+$/), z.object({
-    "COUNSELOR-ON-DUTY": ids,
-    "NIGHT-BUNK-DUTY": ids,
-    ROVER: ids,
+  bunks: z.record(UUIDV4Schema, z.object({
+    "COUNSELOR-ON-DUTY": personIds,
+    "NIGHT-BUNK-DUTY": personIds,
+    ROVER: personIds,
   })),
 });
