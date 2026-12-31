@@ -1,4 +1,4 @@
-import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
+import { compareRanks } from "@/features/scheduling/activityPreferences/activityPreferencesUtils";
 import { StaffAttendee, CamperAttendee, AdminAttendee, Attendee, DaysOffSchedule, Section } from "@/types/sessions/sessionTypes";
 import { ActivityPreferences, BundleActivityWithAssignments, BundleBlock, BundleSectionSchedule, IndividualActivityPreferences } from "@/types/scheduling/schedulingTypes";
 import shuffle from "@/utils/data/shuffle";
@@ -54,7 +54,7 @@ export function generateBundleSchedule(req: GenerateBundleScheduleRequest): Bund
             ...activity,
             camperIds: [],
             adminIds: [],
-            staffIds: []           
+            staffIds: []
           }
         }), {}),
         periodsOff: []

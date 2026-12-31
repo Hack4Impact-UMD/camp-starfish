@@ -1,4 +1,4 @@
-import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
+import { compareRanks } from "@/features/scheduling/activityPreferences/activityPreferencesUtils";
 import {
   AdminAttendee,
   StaffAttendee,

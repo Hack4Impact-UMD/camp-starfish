@@ -1,4 +1,4 @@
-import { compareRanks } from "@/features/scheduling/preferences/preferenceGroups";
+import { compareRanks } from "@/features/scheduling/activityPreferences/activityPreferencesUtils";
 import {
   AdminAttendee,
   StaffAttendee,
@@ -56,7 +56,7 @@ export function generateNonBunkJamboreeSchedule(req: GenerateNonBunkJamboreeSche
             ...activity,
             camperIds: [],
             adminIds: [],
-            staffIds: []            
+            staffIds: []
           }
         }), {}),
         periodsOff: []
