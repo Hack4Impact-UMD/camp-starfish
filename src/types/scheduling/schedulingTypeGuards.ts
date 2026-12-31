@@ -18,4 +18,4 @@ export function isBunkJamboreeActivityWithAssignments(activityWithAssignments: A
 export function isNonBunkJamboreeActivityWithAssignments(activityWithAssignments: ActivityWithAssignments): activityWithAssignments is NonBunkJamboreeActivityWithAssignments { return isJamboreeActivity(activityWithAssignments) && isIndividualActivityAssignments(activityWithAssignments); }
 
 export function isIndividualActivityAssignments(activityAssignments: ActivityAssignments): activityAssignments is IndividualActivityAssignments { return 'camperIds' in activityAssignments; };
-export function isBunkActivityAssignments(activityAssignments: ActivityAssignments): activityAssignments is BunkActivityAssignments { return 'bunkNums' in activityAssignments; };
+export function isBunkActivityAssignments(activityAssignments: ActivityAssignments): activityAssignments is BunkActivityAssignments { return 'bunkIds' in activityAssignments; };

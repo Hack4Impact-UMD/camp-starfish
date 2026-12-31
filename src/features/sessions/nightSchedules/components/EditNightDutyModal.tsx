@@ -15,10 +15,14 @@ import {
 } from "@/types/sessions/sessionTypeGuards";
 import {
   Attendee,
+  Bunk,
   DaysOffSchedule,
   NightSchedule,
 } from "@/types/sessions/sessionTypes";
-import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
+import { getBunkLabel } from "@/types/sessions/sessionUtils";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import { toRecord } from "@/utils/data/toRecord";
+import { objectEntries } from "@/utils/types/typeUtils";
 import { Button, MultiSelect, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { useState } from "react";
@@ -27,22 +31,26 @@ const EDIT_NIGHT_DUTY_MODAL_ID = "edit-night-duty";
 
 interface EditNightDutyModalProps {
   nightSchedule: NightSchedule;
-  bunkNum: number;
+  bunkId: UUIDV4;
   duty: NightDuty;
   attendees: Attendee[];
+  bunks: Bunk[];
   daysOffSchedule: DaysOffSchedule;
   onApply: (counselorIds: number[]) => void;
 }
 
 /** What each person does that night, e.g. "Rover, bunk 2". */
-function getRoles(nightSchedule: NightSchedule): Record<number, string> {
+function getRoles(
+  nightSchedule: NightSchedule,
+  bunksById: Record<UUIDV4, Bunk | undefined>,
+): Record<number, string> {
   return Object.fromEntries(
-    objectEntriesWithNumberKeys(nightSchedule.bunks).flatMap(
-      ([bunkNum, assignments]) =>
+    objectEntries(nightSchedule.bunks).flatMap(
+      ([bunkId, assignments]) =>
         NIGHT_SCHEDULE_POSITIONS.flatMap((position) =>
           assignments[position].map((id) => [
             id,
-            `${getNightSchedulePositionFullName(position)}, bunk ${bunkNum}`,
+            `${getNightSchedulePositionFullName(position)}, ${getBunkLabel(bunksById[bunkId]).toLowerCase()}`,
           ]),
         ),
     ),
@@ -52,14 +60,15 @@ function getRoles(nightSchedule: NightSchedule): Record<number, string> {
 function EditNightDutyModal(props: EditNightDutyModalProps) {
   const {
     nightSchedule,
-    bunkNum,
+    bunkId,
     duty,
     attendees,
+    bunks,
     daysOffSchedule,
     onApply,
   } = props;
 
-  const assignedIds = nightSchedule.bunks[bunkNum]?.[duty] ?? [];
+  const assignedIds = nightSchedule.bunks[bunkId]?.[duty] ?? [];
   const [selectedIds, setSelectedIds] = useState(assignedIds.map(String));
 
   const counselors = attendees
@@ -68,9 +77,14 @@ function EditNightDutyModal(props: EditNightDutyModalProps) {
       getFullName(a.snapshot.name).localeCompare(getFullName(b.snapshot.name)),
     );
   const attendeesById = getAttendeesById(attendees);
-  const roles = getRoles(nightSchedule);
+  const bunksById: Record<UUIDV4, Bunk | undefined> = toRecord(
+    bunks,
+    (bunk) => bunk.bunkId,
+  );
+  const bunkLabel = getBunkLabel(bunksById[bunkId]);
+  const roles = getRoles(nightSchedule, bunksById);
   const isInBunk = (attendee: Attendee) =>
-    isStaffAttendee(attendee) && attendee.bunk === bunkNum;
+    isStaffAttendee(attendee) && attendee.bunkId === bunkId;
   const toOption = ({ attendeeId, snapshot }: Attendee) => ({
     value: String(attendeeId),
     label: getFullName(snapshot.name),
@@ -86,7 +100,7 @@ function EditNightDutyModal(props: EditNightDutyModalProps) {
   return (
     <div className="flex flex-col gap-md">
       <Text>
-        Bunk {bunkNum}, {nightSchedule.date.format("dddd, MMMM D")}
+        {bunkLabel}, {nightSchedule.date.format("dddd, MMMM D")}
       </Text>
       <MultiSelect
         label={getNightSchedulePositionFullName(duty)}
@@ -95,7 +109,7 @@ function EditNightDutyModal(props: EditNightDutyModalProps) {
         onChange={setSelectedIds}
         data={[
           {
-            group: `Bunk ${bunkNum}`,
+            group: bunkLabel,
             items: counselors.filter(isInBunk).map(toOption),
           },
           {

@@ -6,8 +6,8 @@ import { getSessionNights } from "@/features/scheduling/generation/generateNight
 import { nightScheduleListQueryOptions } from "@/hooks/nightSchedules/useNightScheduleList";
 import { NIGHT_SCHEDULE_POSITIONS } from "@/types/sessions/nightScheduleUtils";
 import { NightSchedule } from "@/types/sessions/sessionTypes";
-import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
 import { formatCalendarDay } from "@/utils/timeUtils";
+import { objectEntries } from "@/utils/types/typeUtils";
 import { QueryClient, useMutation } from "@tanstack/react-query";
 import { runTransaction } from "firebase/firestore";
 import { Moment } from "moment";
@@ -46,8 +46,8 @@ export class SessionDatesChangedError extends Error {
 }
 
 function hasSameAssignments(a: NightSchedule | undefined, b: NightSchedule | undefined): boolean {
-  const assignments = (nightSchedule: NightSchedule | undefined) => objectEntriesWithNumberKeys(nightSchedule?.bunks ?? {})
-    .flatMap(([bunkNum, bunk]) => NIGHT_SCHEDULE_POSITIONS.flatMap(position => bunk[position].map(id => `${bunkNum}:${position}:${id}`)))
+  const assignments = (nightSchedule: NightSchedule | undefined) => objectEntries(nightSchedule?.bunks ?? {})
+    .flatMap(([bunkId, bunk]) => NIGHT_SCHEDULE_POSITIONS.flatMap(position => bunk[position].map(id => `${bunkId}:${position}:${id}`)))
     .sort()
     .join();
   return assignments(a) === assignments(b);

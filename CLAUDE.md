@@ -116,7 +116,7 @@ camp-starfish/
 - **`processCamperCsv` / `processCounselorCsv`** (callable, ADMIN): Zod-validated; create people that don't exist yet.
 - **`onPersonCreated` / `onPersonUpdated` / `onPersonDeleted`**: keep the paged `personDirectory` collection in sync (pages are capped by entry count).
 - **`createAttendees`** (callable, ADMIN): adds people to a session; creates attendee docs, updates bunk docs, session attendee IDs, activity preferences and the days-off schedule in one transaction.
-- **`removeAttendee`** (callable, ADMIN): removes a person from a session; deletes their attendee doc and days off, and takes them out of bunk docs, session attendee IDs and camper activity preferences in one transaction. Schedules aren't rewritten: `SectionPage` and `NightSchedulesPage` warn ADMINs about people no longer in the session and offer REMOVE FROM SCHEDULE (then save, and publish section schedules again).
+- **`removeAttendee`** (callable, ADMIN): removes a person from a session; deletes their attendee doc and days off, and takes them out of bunk docs, session attendee IDs and camper activity preferences in one transaction. Schedules aren't rewritten: `SectionSchedulePage` and `NightSchedulesPage` warn ADMINs about people no longer in the session and offer REMOVE FROM SCHEDULE (then save, and publish section schedules again).
 - **`updateAttendee`** (callable, ADMIN): changes a camper's bunk, age group and swim level, or a staff member's bunk and lead status (ADMIN attendees have nothing to update); keeps bunk docs, session attendee IDs and activity preferences in sync in one transaction. Schedules aren't rewritten.
 - **`deleteSession`** (callable, ADMIN): recursively deletes a session and all its subcollections.
 

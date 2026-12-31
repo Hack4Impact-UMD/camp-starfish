@@ -18,6 +18,7 @@ import {
   ScheduleValidationResult,
 } from "@/features/scheduling/validation/scheduleIssues";
 import { isCounselorOffOnDate } from "@/features/scheduling/validation/validationUtils";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
 export interface ValidateNightScheduleInput {
   nightSchedule: NightSchedule;
@@ -32,6 +33,7 @@ const POSITION_MINIMUMS: Partial<Record<NightSchedulePosition, number>> = {
 };
 
 interface NightSlot {
+  bunkId: UUIDV4;
   bunkNum: number;
   position: NightSchedulePosition;
 }
@@ -43,7 +45,7 @@ interface NightSlot {
  * counselor-on-duty and night-bunk-duty coverage.
  */
 export function validateNightSchedule(input: ValidateNightScheduleInput): ScheduleValidationResult {
-  const { nightSchedule, daysOffSchedule } = input;
+  const { nightSchedule, daysOffSchedule, bunks } = input;
   const issues: ScheduleIssue[] = [];
   const parsed = nightScheduleSchema.safeParse(input.nightSchedule);
 
@@ -56,31 +58,28 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
   }
 
   const attendeesById = toRecord(input.attendees, (attendee) => attendee.attendeeId);
-  const bunksByNum = toRecord(input.bunks, (bunk) => bunk.bunkNum);
+  const bunksById = toRecord(input.bunks, (bunk) => bunk.bunkId);
   const date = nightSchedule.date;
   const dateLabel = date.format("YYYY-MM-DD");
   const slotsByAttendee = new Map<number, NightSlot[]>();
 
-  const bunkNums = new Set<number>([ ...input.bunks.map((bunk) => bunk.bunkNum), ...Object.keys(nightSchedule.bunks).map(Number), ]);
+  for (const bunk of bunks.sort((a, b) => a.bunkNum - b.bunkNum)) {
+    const assignments = nightSchedule.bunks[bunk.bunkId];
 
-  for (const bunkNum of [...bunkNums].sort((a, b) => a - b)) {
-    const assignments = nightSchedule.bunks[bunkNum];
-    const bunk = bunksByNum[bunkNum];
-
-    if (!bunk) {
+    if (!bunksById[bunk.bunkId]) {
       issues.push({
         code: "NIGHT_UNKNOWN_BUNK",
         severity: "error",
-        message: `Night schedule for ${dateLabel} assigns bunk ${bunkNum}, which is not a bunk in this session.`,
+        message: `Night schedule for ${dateLabel} assigns bunk ${bunk.bunkNum}, which is not a bunk in this session.`,
         date: dateLabel,
-        bunkNum,
+        bunkId: bunk.bunkId,
       });
       
       continue;
     }
 
     if (!assignments) {
-      if (!isEmptyBunk(bunk)) reportNightUnderstaffing(issues, dateLabel, bunkNum, {});
+      if (!isEmptyBunk(bunk)) reportNightUnderstaffing(issues, dateLabel, bunk, {});
       continue;
     }
 
@@ -92,15 +91,15 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
       assignedByPosition[position] = seen;
 
       for (const attendeeId of assignments[position] ?? []) {
-        const slot = { bunkNum, position };
+        const slot: NightSlot = { bunkId: bunk.bunkId, bunkNum: bunk.bunkNum, position };
 
         if (!attendeesById[attendeeId]) {
           issues.push({
             code: "NIGHT_UNKNOWN_ASSIGNEE",
             severity: "error",
-            message: `Bunk ${bunkNum} lists unknown person ${attendeeId} as ${positionLabel(position)} on ${dateLabel}.`,
+            message: `Bunk ${bunk.bunkNum} lists unknown person ${attendeeId} as ${positionLabel(position)} on ${dateLabel}.`,
             date: dateLabel,
-            bunkNum,
+            bunkId: bunk.bunkId,
             position,
             attendeeId,
           });
@@ -113,7 +112,7 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
             severity: "error",
             message: `${getAttendeeName(attendeesById, attendeeId)} is a camper and cannot fill a night role.`,
             date: dateLabel,
-            bunkNum,
+            bunkId: bunk.bunkId,
             position,
             attendeeId,
           });
@@ -124,9 +123,9 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
           issues.push({
             code: "DUPLICATE_ASSIGNMENT",
             severity: "error",
-            message: `${getAttendeeName(attendeesById, attendeeId)} is listed more than once as ${positionLabel(position)} for bunk ${bunkNum} on ${dateLabel}.`,
+            message: `${getAttendeeName(attendeesById, attendeeId)} is listed more than once as ${positionLabel(position)} for bunk ${bunk.bunkNum} on ${dateLabel}.`,
             date: dateLabel,
-            bunkNum,
+            bunkId: bunk.bunkId,
             position,
             attendeeId,
           });
@@ -144,7 +143,7 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
 
     const availableByPosition = Object.fromEntries(NIGHT_SCHEDULE_POSITIONS.map((position) => [ position, new Set([...(assignedByPosition[position] ?? [])].filter((id) => !isCounselorOffOnDate(id, date, daysOffSchedule))), ]));
 
-    if (!isEmptyBunk(bunk)) reportNightUnderstaffing(issues, dateLabel, bunkNum, availableByPosition);
+    if (!isEmptyBunk(bunk)) reportNightUnderstaffing(issues, dateLabel, bunk, availableByPosition);
   }
 
   for (const [attendeeId, slots] of slotsByAttendee) {
@@ -169,7 +168,7 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
           severity: "error",
           message: `${name} is ${positionLabel(slot.position)} for bunk ${slot.bunkNum} on ${dateLabel}, which is their day off.`,
           date: dateLabel,
-          bunkNum: slot.bunkNum,
+          bunkId: slot.bunkId,
           position: slot.position,
           attendeeId,
         });
@@ -208,7 +207,7 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
       message: `${getAttendeeName(attendeesById, attendee.attendeeId)} is not on a day off and has no night role on ${dateLabel}.`,
       date: dateLabel,
       attendeeId: attendee.attendeeId,
-      bunkNum: homeBunk?.bunkNum,
+      bunkId: homeBunk?.bunkId,
       role: "STAFF",
     });
   }
@@ -216,7 +215,7 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
   return toScheduleValidationResult(issues);
 }
 
-function reportNightUnderstaffing(issues: ScheduleIssue[], dateLabel: string, bunkNum: number, assignedByPosition: Partial<Record<NightSchedulePosition, Set<number>>>) {
+function reportNightUnderstaffing(issues: ScheduleIssue[], dateLabel: string, bunk: Bunk, assignedByPosition: Partial<Record<NightSchedulePosition, Set<number>>>) {
   for (const position of NIGHT_SCHEDULE_POSITIONS) {
     const minimum = POSITION_MINIMUMS[position];
 
@@ -233,9 +232,9 @@ function reportNightUnderstaffing(issues: ScheduleIssue[], dateLabel: string, bu
     issues.push({
       code: "NIGHT_UNDERSTAFFED",
       severity: "error",
-      message: `Bunk ${bunkNum} has ${actual} ${positionLabel(position)} assignment${actual === 1 ? "" : "s"} on ${dateLabel}. At least ${minimum} are required.`,
+      message: `Bunk ${bunk.bunkNum} has ${actual} ${positionLabel(position)} assignment${actual === 1 ? "" : "s"} on ${dateLabel}. At least ${minimum} are required.`,
       date: dateLabel,
-      bunkNum,
+      bunkId: bunk.bunkId,
       position,
       expected: minimum,
       actual,

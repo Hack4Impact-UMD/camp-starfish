@@ -15,9 +15,11 @@ import {
   DaysOffSchedule,
   NightSchedule,
 } from "@/types/sessions/sessionTypes";
-import { isEmptyBunk } from "@/types/sessions/sessionUtils";
-import { objectKeysAsNumbers } from "@/utils/stringUtils";
+import { getBunkLabel, isEmptyBunk } from "@/types/sessions/sessionUtils";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import { toRecord } from "@/utils/data/toRecord";
 import { formatCalendarDay } from "@/utils/timeUtils";
+import { objectKeys } from "@/utils/types/typeUtils";
 import { Button, Paper, Table, Text, UnstyledButton } from "@mantine/core";
 import { Moment } from "moment";
 import { Fragment, useMemo } from "react";
@@ -41,7 +43,7 @@ interface NightScheduleTableProps {
     disabled: boolean;
     onEditDuty: (
       schedule: NightSchedule,
-      bunkNum: number,
+      bunkId: UUIDV4,
       duty: NightDuty,
     ) => void;
     /** Leave out to hide the buttons that generate one night. */
@@ -54,21 +56,26 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
 
   const attendeesById = useMemo(() => getAttendeesById(attendees), [attendees]);
 
-  // Bunks without staff still need coverage, and bunks that are empty by now can still be in a schedule
-  const bunkNums = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...bunks
-            .filter((bunk) => !isEmptyBunk(bunk))
-            .map((bunk) => bunk.bunkNum),
-          ...nights.flatMap(({ schedule }) =>
-            schedule ? objectKeysAsNumbers(schedule.bunks) : [],
-          ),
-        ]),
-      ].sort((a, b) => a - b),
-    [bunks, nights],
+  const bunksById: Record<UUIDV4, Bunk | undefined> = useMemo(
+    () => toRecord(bunks, (bunk) => bunk.bunkId),
+    [bunks],
   );
+
+  // Bunks without staff still need coverage, and bunks that are empty or gone by now can still be in a schedule
+  const bunkIds = useMemo(() => {
+    const bunkNumOf = (bunkId: UUIDV4) =>
+      bunksById[bunkId]?.bunkNum ?? Number.MAX_SAFE_INTEGER;
+    return [
+      ...new Set([
+        ...bunks
+          .filter((bunk) => !isEmptyBunk(bunk))
+          .map((bunk) => bunk.bunkId),
+        ...nights.flatMap(({ schedule }) =>
+          schedule ? objectKeys(schedule.bunks) : [],
+        ),
+      ]),
+    ].sort((a, b) => bunkNumOf(a) - bunkNumOf(b));
+  }, [bunks, bunksById, nights]);
 
   const renderNames = (ids: number[]) =>
     ids.map((id, index) => (
@@ -82,17 +89,17 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
 
   const renderAssignments = (
     schedule: NightSchedule,
-    bunkNum: number,
+    bunkId: UUIDV4,
     position: (typeof NIGHT_SCHEDULE_POSITIONS)[number],
   ) => {
-    const names = renderNames(schedule.bunks[bunkNum]?.[position] ?? []);
+    const names = renderNames(schedule.bunks[bunkId]?.[position] ?? []);
     if (!editing || position === "ROVER") return names;
     return (
       <UnstyledButton
         className="flex w-full items-center justify-between gap-xs text-sm"
-        aria-label={`Edit ${getNightSchedulePositionFullName(position)} for bunk ${bunkNum} on ${schedule.date.format("dddd, MMMM D")}`}
+        aria-label={`Edit ${getNightSchedulePositionFullName(position)} for ${getBunkLabel(bunksById[bunkId]).toLowerCase()} on ${schedule.date.format("dddd, MMMM D")}`}
         disabled={editing.disabled}
-        onClick={() => editing.onEditDuty(schedule, bunkNum, position)}
+        onClick={() => editing.onEditDuty(schedule, bunkId, position)}
       >
         <span>{names}</span>
         <MdEdit className="shrink-0" size={14} />
@@ -108,9 +115,9 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
             <Table.Tr>
               <Table.Th>Night</Table.Th>
               <Table.Th>Position</Table.Th>
-              {bunkNums.map((bunkNum) => (
-                <Table.Th key={bunkNum} className="whitespace-nowrap">
-                  Bunk {bunkNum}
+              {bunkIds.map((bunkId) => (
+                <Table.Th key={bunkId} className="whitespace-nowrap">
+                  {getBunkLabel(bunksById[bunkId])}
                 </Table.Th>
               ))}
             </Table.Tr>
@@ -149,7 +156,7 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
                 return (
                   <Table.Tr key={formatCalendarDay(date)}>
                     {nightCell}
-                    <Table.Td colSpan={bunkNums.length + 1}>
+                    <Table.Td colSpan={bunkIds.length + 1}>
                       Not scheduled yet
                     </Table.Td>
                   </Table.Tr>
@@ -167,9 +174,9 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
                       >
                         {getNightSchedulePositionAbbreviation(position)}
                       </Table.Th>
-                      {bunkNums.map((bunkNum) => (
-                        <Table.Td key={bunkNum}>
-                          {renderAssignments(schedule, bunkNum, position)}
+                      {bunkIds.map((bunkId) => (
+                        <Table.Td key={bunkId}>
+                          {renderAssignments(schedule, bunkId, position)}
                         </Table.Td>
                       ))}
                     </Table.Tr>
@@ -178,13 +185,10 @@ export default function NightScheduleTable(props: NightScheduleTableProps) {
                     <Table.Th scope="row" title="Day Off">
                       DO
                     </Table.Th>
-                    {bunkNums.map((bunkNum) => (
-                      <Table.Td key={bunkNum}>
+                    {bunkIds.map((bunkId) => (
+                      <Table.Td key={bunkId}>
                         {renderNames(
-                          (
-                            bunks.find((bunk) => bunk.bunkNum === bunkNum)
-                              ?.counselorIds ?? []
-                          ).filter((id) =>
+                          (bunksById[bunkId]?.counselorIds ?? []).filter((id) =>
                             isCounselorOffOnDate(id, date, daysOffSchedule),
                           ),
                         )}

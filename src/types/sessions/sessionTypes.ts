@@ -1,6 +1,7 @@
 import { Moment } from "moment";
 import { Gender, Name, Role } from "../people/personTypes";
 import { StrictExtract } from "@/utils/types/typeUtils";
+import { UUIDV4 } from "../utils/idTypes";
 
 export interface Session {
   id: string;
@@ -57,13 +58,13 @@ export interface CamperAttendee extends BaseAttendee {
   role: "CAMPER";
   ageGroup: AgeGroup;
   level: SwimLevel;
-  bunk: number;
+  bunkId: UUIDV4;
   isOptedOutFromSwim: boolean;
 }
 export interface StaffAttendee extends BaseAttendee {
   role: "STAFF";
   programCounselorFor?: string;
-  bunk: number;
+  bunkId: UUIDV4;
   isLeadBunkCounselor: boolean;
   snapshot: BaseAttendee['snapshot'] & { yesyesList: number[] };
 }
@@ -75,8 +76,9 @@ export type Attendee = CamperAttendee | StaffAttendee | AdminAttendee;
 export type CounselorAttendee = StaffAttendee | AdminAttendee;
 
 export interface Bunk {
-  bunkNum: number;
+  bunkId: UUIDV4;
   sessionId: string;
+  bunkNum: number;
   leadCounselorId: number;
   counselorIds: number[];
   camperIds: number[];
@@ -87,7 +89,7 @@ export interface NightSchedule {
   sessionId: string;
   date: Moment;
   bunks: {
-    [bunkNum: number]: Record<NightSchedulePosition, number[]>
+    [bunkId: UUIDV4]: Record<NightSchedulePosition, number[]>
   }
 }
 

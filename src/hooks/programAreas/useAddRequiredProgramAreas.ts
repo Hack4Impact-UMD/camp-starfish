@@ -1,5 +1,5 @@
 import { db } from "@/config/firebase";
-import { createProgramAreaDoc, updateProgramAreaDoc } from "@/data/firestore/programAreas";
+import { setProgramAreaDoc, updateProgramAreaDoc } from "@/data/firestore/programAreas";
 import useNotifications from "@/features/notifications/useNotifications";
 import { REQUIRED_PROGRAM_AREAS } from "@/features/programAreas/requiredProgramAreas";
 import { useMutation } from "@tanstack/react-query";
@@ -14,7 +14,7 @@ async function addRequiredProgramAreas() {
     await Promise.all(REQUIRED_PROGRAM_AREAS.map(async ({ id, defaultName, ageGroups }, i) => {
       const existingArea = existingAreas[i];
       if (!existingArea) {
-        await createProgramAreaDoc(id, { name: defaultName, ageGroups, isDeleted: false }, transaction);
+        await setProgramAreaDoc(id, { name: defaultName, ageGroups, isDeleted: false }, transaction);
       } else if (existingArea.isDeleted !== false) {
         await updateProgramAreaDoc(id, { ageGroups, isDeleted: false }, transaction);
       }

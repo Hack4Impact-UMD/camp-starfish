@@ -6,6 +6,7 @@ import { DistributiveOmit, ReplaceType } from "@/utils/types/typeUtils";
 import { Timestamp } from "firebase/firestore";
 import { Moment } from "moment";
 import { TimeOnlyMoment } from "@/utils/timeUtils";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
 export type PersonDirectoryDoc = Omit<PersonDirectory, "page">;
 
@@ -58,14 +59,14 @@ export interface CamperAttendeeDoc extends BaseAttendeeDoc {
   role: "CAMPER";
   ageGroup: AgeGroup;
   level: 1 | 2 | 3 | 4 | 5;
-  bunk: number;
+  bunkId: UUIDV4;
   isOptedOutFromSwim: boolean;
 }
 
 export interface StaffAttendeeDoc extends BaseAttendeeDoc {
   role: "STAFF";
   programCounselorFor?: string;
-  bunk: number;
+  bunkId: UUIDV4;
   isLeadBunkCounselor: boolean;
   snapshot: BaseAttendeeDoc['snapshot'] & { yesyesList: number[]; };
 }
@@ -92,7 +93,7 @@ export type SectionDoc = CommonSectionDoc | SchedulingSectionDoc;
 
 export type BlockDoc = ReplaceType<Block, Moment, Timestamp>;
 export type SectionScheduleDoc = ReplaceType<DistributiveOmit<SectionSchedule, "sessionId" | "sectionId">, Moment | TimeOnlyMoment, Timestamp>;
-export type BunkDoc = Omit<Bunk, "bunkNum" | "sessionId">;
+export type BunkDoc = Omit<Bunk, "bunkId" | "sessionId">;
 export type NightScheduleDoc = Omit<NightSchedule, "date" | "sessionId">;
 export type FreeplayDoc = Omit<Freeplay, "date" | "sessionId">;
 

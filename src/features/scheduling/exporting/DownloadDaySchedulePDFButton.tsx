@@ -5,7 +5,7 @@ import useSection from "@/hooks/sections/useSection";
 import useFreeplay from "@/hooks/freeplays/useFreeplay";
 import { cloneElement, useMemo } from "react";
 import useSectionSchedule, { ScheduleVersion } from "@/hooks/schedules/useSectionSchedule";
-import { Attendee, Freeplay, Section } from "@/types/sessions/sessionTypes";
+import { Attendee, Bunk, Freeplay, Section } from "@/types/sessions/sessionTypes";
 import {
   ProgramArea,
   SectionSchedule,
@@ -16,6 +16,7 @@ import { MdOpenInNew } from "react-icons/md";
 import { isBundleSectionSchedule } from "@/types/scheduling/schedulingTypeGuards";
 import useProgramAreaBatch from "@/hooks/programAreas/useProgramAreaBatch";
 import { Moment } from "moment";
+import useBunkList from "@/hooks/bunks/useBunkList";
 
 const baseExportButton = <Button rightSection={<MdOpenInNew />}>EXPORT</Button>;
 
@@ -38,6 +39,7 @@ export default function DownloadDaySchedulePDFButton(
   const sectionQuery = useSection(sessionId, sectionId);
   const scheduleQuery = useSectionSchedule(sessionId, sectionId, true, scheduleVersion);
   const freeplayQuery = useFreeplay(sessionId, date);
+  const bunksQuery = useBunkList(sessionId);
 
   const programAreaIds = useMemo(() => {
     if (!scheduleQuery.data || !isBundleSectionSchedule(scheduleQuery.data))
@@ -62,7 +64,8 @@ export default function DownloadDaySchedulePDFButton(
     freeplayQuery.status === "error" ||
     sectionQuery.status === "error" ||
     scheduleQuery.status === "error" ||
-    programAreasQuery.status === "error"
+    programAreasQuery.status === "error" ||
+    bunksQuery.status === "error"
   ) {
     return cloneElement(baseExportButton, {
       onClick: () =>
@@ -79,6 +82,7 @@ export default function DownloadDaySchedulePDFButton(
     // Without program areas to load, the query is disabled and stays pending
     (programAreaIds.length > 0 &&
       programAreasQuery.status === "pending")
+    || bunksQuery.status === "pending"
   ) {
     return cloneElement(baseExportButton, { loading: true });
   }
@@ -89,6 +93,7 @@ export default function DownloadDaySchedulePDFButton(
       schedule={scheduleQuery.data}
       freeplay={freeplayQuery.data}
       programAreas={programAreasQuery.data}
+      bunks={bunksQuery.data}
     />
   );
 }
@@ -99,12 +104,13 @@ interface DownloadDaySchedulePDFButtonContentProps {
   schedule: SectionSchedule;
   freeplay: Freeplay | null;
   programAreas?: ProgramArea[];
+  bunks: Bunk[];
 }
 
 function DownloadDaySchedulePDFButtonContent(
   props: DownloadDaySchedulePDFButtonContentProps,
 ) {
-  const { attendees, section, schedule, freeplay, programAreas } = props;
+  const { attendees, section, schedule, freeplay, programAreas, bunks } = props;
 
   const { admins, staff, campers } = useMemo(
     () => ({
@@ -126,6 +132,7 @@ function DownloadDaySchedulePDFButtonContent(
           sectionName={section.name}
           staff={staff}
           programAreas={programAreas}
+          bunks={bunks}
         />
       }
       fileName={`${section.name}.pdf`}

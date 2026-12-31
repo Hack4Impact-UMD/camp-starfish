@@ -1,29 +1,11 @@
-"use client";
+import ActivityPreferencesTable from "@/features/scheduling/activityPreferences/components/ActivityPreferencesTable/ActivityPreferencesTable";
 
-import RequireAuth from "@/features/auth/RequireAuth";
-import { useAuth } from "@/features/auth/useAuth";
-import PreferencesPage from "@/features/scheduling/preferences/components/PreferencesPage";
-import { Params } from "next/dist/server/request/params";
-import { useParams } from "next/navigation";
-
-interface PreferencesRouteParams extends Params {
+interface SectionRouteParams {
   sessionId: string;
   sectionId: string;
 }
 
-export default function PreferencesRoute() {
-  const { role } = useAuth();
-  const { sessionId, sectionId } = useParams<PreferencesRouteParams>();
-  return (
-    <RequireAuth
-      authCases={[
-        {
-          authFn: () => role === "ADMIN",
-          component: (
-            <PreferencesPage sessionId={sessionId} sectionId={sectionId} />
-          ),
-        },
-      ]}
-    />
-  );
+export default async function ActivityPreferencesRoute(props: { params: Promise<SectionRouteParams> }) {
+  const { sessionId, sectionId } = await props.params;
+  return <ActivityPreferencesTable sessionId={sessionId} sectionId={sectionId} ageGroup="OCP" />
 }

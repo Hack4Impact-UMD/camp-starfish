@@ -36,6 +36,7 @@ import {
   Session,
 } from "@/types/sessions/sessionTypes";
 import { attendeeIds, isEmptyBunk } from "@/types/sessions/sessionUtils";
+import { UUIDV4 } from "@/types/utils/idTypes";
 import { toRecord } from "@/utils/data/toRecord";
 import { uniqueArray } from "@/utils/data/unique";
 import { formatCalendarDay, parseCalendarDay } from "@/utils/timeUtils";
@@ -251,20 +252,21 @@ function NightSchedulesEditor(props: NightSchedulesEditorProps) {
 
   const handleEditDuty = (
     nightSchedule: NightSchedule,
-    bunkNum: number,
+    bunkId: UUIDV4,
     duty: NightDuty,
   ) =>
     openEditNightDutyModal({
       nightSchedule,
-      bunkNum,
+      bunkId,
       duty,
       attendees,
+      bunks,
       daysOffSchedule,
       onApply: (counselorIds) =>
         changeNights([
           {
             date: nightSchedule.date,
-            schedule: setNightDuty(nightSchedule, bunkNum, duty, counselorIds, {
+            schedule: setNightDuty(nightSchedule, bunkId, duty, counselorIds, {
               bunks,
               daysOffSchedule,
             }),

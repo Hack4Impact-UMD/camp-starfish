@@ -4,6 +4,7 @@ import {
   StaffAttendee,
   CamperAttendee,
   AdminAttendee,
+  Bunk,
 } from "@/types/sessions/sessionTypes";
 import { SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import {
@@ -18,12 +19,14 @@ import {
 import { getFullName } from "@/types/people/personUtils";
 import { getBlockIndexFromNum, getBlocksInOrder } from "@/types/scheduling/schedulingUtils";
 import { objectKeys, objectValues } from "@/utils/types/typeUtils";
+import { toRecord } from "@/utils/data/toRecord";
 
 interface BlockRatiosGridProps {
   schedule: SectionSchedule;
   campers: CamperAttendee[];
   staff: StaffAttendee[];
   admins: AdminAttendee[];
+  bunks: Bunk[];
 }
 
 const styles = StyleSheet.create({
@@ -91,12 +94,14 @@ export default function BlockRatiosGrid({
   campers,
   staff,
   admins,
+  bunks
 }: BlockRatiosGridProps) {
   const blocks = getBlocksInOrder(schedule.blocks)
 
   const attendeesById = getAttendeesById([...campers, ...staff, ...admins]);
   const campersByBunk = groupAttendeesByBunk(campers);
   const staffByBunk = groupAttendeesByBunk(staff);
+  const bunksById = toRecord(bunks, (bunk) => bunk.bunkId);
 
   // Find the maximum number of activities across all blocks
   const maxActivities = Math.max(
@@ -174,8 +179,8 @@ export default function BlockRatiosGrid({
                       ...activity.adminIds,
                     ]
                   : [
-                      ...activity.bunkNums.flatMap((bunkNum) =>
-                        (staffByBunk[bunkNum] ?? []).map(
+                      ...activity.bunkIds.flatMap((bunkId) =>
+                        (staffByBunk[bunkId] ?? []).map(
                           (counselor) => counselor.attendeeId,
                         ),
                       ),
@@ -199,12 +204,12 @@ export default function BlockRatiosGrid({
                               {getAttendeeName(attendeesById, camperId)}
                             </Text>
                           ))
-                        : activity.bunkNums.map((bunkNum) => (
-                            <View key={bunkNum}>
+                        : activity.bunkIds.map((bunkId) => (
+                            <View key={bunkId}>
                               <Text style={{ fontWeight: "bold" }}>
-                                Bunk {bunkNum}
+                                Bunk {bunksById[bunkId].bunkNum}
                               </Text>
-                              {(campersByBunk[bunkNum] ?? []).map((camper) => (
+                              {(campersByBunk[bunkId] ?? []).map((camper) => (
                                 <Text key={camper.attendeeId}>
                                   {getFullName(camper.snapshot.name)}
                                 </Text>

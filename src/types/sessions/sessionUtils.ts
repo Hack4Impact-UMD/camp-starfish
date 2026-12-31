@@ -1,4 +1,4 @@
-import { Bunk, SectionType, Session } from "./sessionTypes";
+import { AgeGroup, Bunk, SectionType, Session } from "./sessionTypes";
 
 export const sectionTypes: SectionType[] = ["COMMON", "BUNDLE", "BUNK-JAMBO", "NON-BUNK-JAMBO"];
 export function getFullSectionTypeName(sectionType: SectionType) {
@@ -18,11 +18,13 @@ export function attendeeIds(session: Session) {
   ]
 }
 
-export function camperIds(session: Session) {
-  return [
-    ...session.attendeeIds.campers.NAV,
-    ...session.attendeeIds.campers.OCP
-  ]
+export function camperIds(session: Session, ageGroup?: AgeGroup) {
+  switch (ageGroup) {
+    case "NAV": return session.attendeeIds.campers.NAV;
+    case "OCP": return session.attendeeIds.campers.OCP;
+    default: return [...session.attendeeIds.campers.NAV, ...session.attendeeIds.campers.OCP
+    ]
+  }
 }
 
 export function emptyAttendeeIds(): Session['attendeeIds'] {
@@ -43,4 +45,9 @@ export function hasAttendee(session: Session, attendeeId: number): boolean {
 /** Bunks stay after their last member leaves the session, since schedules and preferences refer to them by number. */
 export function isEmptyBunk(bunk: Bunk): boolean {
   return bunk.camperIds.length === 0 && bunk.counselorIds.length === 0;
+}
+
+/** How a bunk is shown to people. Schedules can refer to a bunk that no longer exists, which has no number to show. */
+export function getBunkLabel(bunk: Bunk | undefined): string {
+  return bunk ? `Bunk ${bunk.bunkNum}` : "Unknown bunk";
 }
