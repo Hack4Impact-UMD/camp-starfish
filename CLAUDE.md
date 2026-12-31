@@ -110,7 +110,7 @@ camp-starfish/
 ## 5. `functions/src/` — Cloud Functions Detail
 
 `index.ts` exports:
-- **`checkAllowlist`** (`beforeUserCreated`): only accepts Google and Microsoft sign-ins, looks up the email in `people` (ignoring case), rejects campers, unknown emails and already-linked people, stores the `uid`, and sets `role` / `campminderId` (/ `isSuperAdmin`) claims.
+- **`checkAllowlist`** (`beforeUserCreated`): only accepts Google and Microsoft sign-ins, looks up the email in `people` (ignoring case), rejects campers, unknown emails and already-linked people, stores the `uid` (and `uidLinkedAt`; until the account exists, for up to a minute, `updatePerson` refuses email and role changes and `deletePerson` refuses to delete), and sets `role` / `campminderId` (/ `isSuperAdmin`) claims.
 - **`updatePerson`** (callable, ADMIN): edits a person and changes counselors between STAFF and ADMIN, keeping the claims of their Auth account in sync; a new email deletes the old account, so they sign in again with the new one. Refuses email and role changes for super admins and the caller. Sessions keep the attendee snapshot (including the role they're scheduled with), but a demoted ADMIN moves to `attendeeIds.staff` so they can still open their sessions.
 - **`deletePerson`** (callable, ADMIN): deletes the Auth account, removes the person from every session (like `removeAttendee`), then deletes the person doc, so a delete that fails partway can be repeated; refuses super admins and the caller.
 - **`processCamperCsv` / `processCounselorCsv`** (callable, ADMIN): Zod-validated; create people that don't exist yet and return the IDs that were skipped.

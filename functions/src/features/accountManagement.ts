@@ -1,5 +1,6 @@
 import { CallableRequest, HttpsError, onCall } from "firebase-functions/https";
 import { beforeUserCreated } from "firebase-functions/v2/identity";
+import moment from "moment";
 import { z } from "zod";
 import { adminAuth, adminDb } from "../config/firebaseAdminConfig";
 import { FieldValue, Timestamp, UpdateData } from "firebase-admin/firestore";
@@ -34,14 +35,24 @@ const checkAllowlist = beforeUserCreated(async (event) => {
   
   try {
     // Campers can't sign in, so only counselors are looked up
-    const [person] = await listCounselorDocsByEmail(email);
-    if (!person) {
+    const [match] = await listCounselorDocsByEmail(email);
+    if (!match) {
       throw new HttpsError("permission-denied", "User does not exist");
-    } else if (person.uid) {
-      throw new HttpsError("failed-precondition", "An user with this email already exists");
     }
-    await updatePersonDoc(person.id, { uid: event.data.uid });
-    return { customClaims: getCustomClaims(person) };
+    const uid = event.data.uid;
+    // Read again in a transaction, so the claims can't come from a role or email that's being changed at the same time.
+    // Only this person is read in it, so people signing in at once don't block each other.
+    const customClaims = await adminDb.runTransaction(async (transaction) => {
+      const person = await getPersonDocIfExists(match.id, transaction);
+      if (!person || isCamper(person) || !isSameEmail(person.email, email)) {
+        throw new HttpsError("permission-denied", "User does not exist");
+      } else if (person.uid) {
+        throw new HttpsError("failed-precondition", "An user with this email already exists");
+      }
+      await updatePersonDoc(person.id, { uid, uidLinkedAt: FieldValue.serverTimestamp() }, transaction);
+      return getCustomClaims(person);
+    });
+    return { customClaims };
   } catch (error: unknown) {
     // Errors thrown on purpose above already have the right code and message
     if (error instanceof HttpsError) {
@@ -77,6 +88,19 @@ async function getAuthUid(person: Counselor): Promise<string | undefined> {
     if (isAuthUserNotFound(error)) return undefined;
     throw error;
   }
+}
+
+// Far longer than checkAllowlist can run (blocking functions are cut off after 7 seconds)
+const FIRST_SIGN_IN_SECONDS = 60;
+const FIRST_SIGN_IN_MESSAGE = "This person is signing in for the first time. Try again in a minute.";
+
+/**
+ * Whether a person without an account may be about to get one. checkAllowlist links the uid and picks the claims before Auth
+ * creates the account, so until it exists there's nothing to update or delete, and it would keep the old access. This
+ * expires, since an account deleted in the Firebase console leaves a linked uid behind too.
+ */
+function isFirstSignInPending(person: Counselor, authUid: string | undefined): boolean {
+  return !authUid && !!person.uid && !!person.uidLinkedAt && moment().diff(person.uidLinkedAt, "seconds") < FIRST_SIGN_IN_SECONDS;
 }
 
 async function deleteAuthAccount(uid: string): Promise<void> {
@@ -143,7 +167,10 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
         throw new HttpsError("failed-precondition", "Your own record says you're staff, so saving it would remove your admin access. Ask another admin to change your role first.");
       }
 
+      // An earlier attempt of this transaction may have deleted the account itself
+      const isSigningIn = !deletedAccount && isFirstSignInPending(person, authUid);
       if (isNewEmail || isNewRole) {
+        if (isSigningIn) throw new HttpsError("failed-precondition", FIRST_SIGN_IN_MESSAGE);
         if (personId === callerId || authUid === callerUid) {
           throw new HttpsError("failed-precondition", "You can't change your own email or role. Ask another admin to do it.");
         }
@@ -178,7 +205,7 @@ const updatePerson = onCall(async (req: CallableRequest<unknown>) => {
           role,
           isSuperAdmin: isNewRole ? (role === "ADMIN" ? false : FieldValue.delete()) : undefined,
           // checkAllowlist only accepts people without a uid, so an account that's gone can't stay linked
-          uid: person.uid && (isNewEmail || !authUid) ? FieldValue.delete() : undefined,
+          ...(person.uid && (isNewEmail || (!authUid && !isSigningIn)) && { uid: FieldValue.delete(), uidLinkedAt: FieldValue.delete() }),
         } as UpdateData<PersonDoc>, transaction),
         // STAFF can only open sessions that list them as staff (firestore.rules). Their attendee doc stays ADMIN, since that's
         // how they're scheduled there. A promotion changes nothing, since ADMINs can open every session.
@@ -233,6 +260,7 @@ const deletePerson = onCall(async (req: CallableRequest<unknown>) => {
     throw new HttpsError("failed-precondition", "Super admin account cannot be deleted.");
   }
 
+  const linkedUid = isCamper(person) ? undefined : person.uid;
   if (!isCamper(person)) {
     let authUid: string | undefined;
     try {
@@ -242,6 +270,10 @@ const deletePerson = onCall(async (req: CallableRequest<unknown>) => {
     }
     if (authUid === auth.uid) {
       throw new HttpsError("failed-precondition", "You cannot delete your own account.");
+    }
+
+    if (isFirstSignInPending(person, authUid)) {
+      throw new HttpsError("failed-precondition", FIRST_SIGN_IN_MESSAGE);
     }
 
     // Revoke access first. Some users may have no Auth account, which is fine.
@@ -256,7 +288,12 @@ const deletePerson = onCall(async (req: CallableRequest<unknown>) => {
 
   try {
     await removeAttendeeFromAllSessions(personId);
-    await deletePersonDoc(personId);
+    await adminDb.runTransaction(async (transaction) => {
+      const current = await getPersonDocIfExists(personId, transaction);
+      // Someone who started signing in after the check above still needs their document, so that deleting again finds the account
+      if (current && !isCamper(current) && current.uid && current.uid !== linkedUid) throw new Error("Signed in while being deleted");
+      await deletePersonDoc(personId, transaction);
+    });
   } catch {
     throw new HttpsError("aborted", "This person was only partly deleted. Delete them again to finish.");
   }

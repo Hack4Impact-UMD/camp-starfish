@@ -24,7 +24,8 @@ function fromFirestore(snapshot: DocumentSnapshot<PersonDoc, PersonDoc> | QueryD
   return {
     id: Number(snapshot.ref.id),
     ...personDoc,
-    dateOfBirth: moment(personDoc.dateOfBirth.toDate())
+    dateOfBirth: moment(personDoc.dateOfBirth.toDate()),
+    ...{ uidLinkedAt: personDoc.uidLinkedAt && moment(personDoc.uidLinkedAt.toDate()) }
   }
 }
 
