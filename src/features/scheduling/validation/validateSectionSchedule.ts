@@ -387,5 +387,5 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
     }
   }
 
-  return toScheduleValidationResult(issues);
+  return toScheduleValidationResult(issues, bunks);
 }

@@ -19,6 +19,7 @@ import {
 } from "@/features/scheduling/validation/scheduleIssues";
 import { isCounselorOffOnDate } from "@/features/scheduling/validation/validationUtils";
 import { UUIDV4 } from "@/types/utils/idTypes";
+import { objectKeys } from "@/utils/types/typeUtils";
 
 export interface ValidateNightScheduleInput {
   nightSchedule: NightSchedule;
@@ -63,20 +64,21 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
   const dateLabel = date.format("YYYY-MM-DD");
   const slotsByAttendee = new Map<number, NightSlot[]>();
 
-  for (const bunk of bunks.sort((a, b) => a.bunkNum - b.bunkNum)) {
-    const assignments = nightSchedule.bunks[bunk.bunkId];
+  for (const bunkId of objectKeys(nightSchedule.bunks)) {
+    if (bunksById[bunkId]) continue;
 
-    if (!bunksById[bunk.bunkId]) {
-      issues.push({
-        code: "NIGHT_UNKNOWN_BUNK",
-        severity: "error",
-        message: `Night schedule for ${dateLabel} assigns bunk ${bunk.bunkNum}, which is not a bunk in this session.`,
-        date: dateLabel,
-        bunkId: bunk.bunkId,
-      });
-      
-      continue;
-    }
+    // The bunk's number is stored on the bunk itself, so it can't be shown
+    issues.push({
+      code: "NIGHT_UNKNOWN_BUNK",
+      severity: "error",
+      message: `Night schedule for ${dateLabel} assigns a bunk that is not in this session.`,
+      date: dateLabel,
+      bunkId,
+    });
+  }
+
+  for (const bunk of [...bunks].sort((a, b) => a.bunkNum - b.bunkNum)) {
+    const assignments = nightSchedule.bunks[bunk.bunkId];
 
     if (!assignments) {
       if (!isEmptyBunk(bunk)) reportNightUnderstaffing(issues, dateLabel, bunk, {});
@@ -212,7 +214,7 @@ export function validateNightSchedule(input: ValidateNightScheduleInput): Schedu
     });
   }
 
-  return toScheduleValidationResult(issues);
+  return toScheduleValidationResult(issues, bunks);
 }
 
 function reportNightUnderstaffing(issues: ScheduleIssue[], dateLabel: string, bunk: Bunk, assignedByPosition: Partial<Record<NightSchedulePosition, Set<number>>>) {
