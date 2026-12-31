@@ -95,6 +95,7 @@ export interface NightSchedule {
 
 export interface Freeplay {
   sessionId: string;
+  freeplayId: UUIDV4;
   date: Moment;
   posts: { [postId: string]: number[]; };
   buddies: Record<number, number[]>;

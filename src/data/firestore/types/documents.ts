@@ -95,7 +95,7 @@ export type BlockDoc = ReplaceType<Block, Moment, Timestamp>;
 export type SectionScheduleDoc = ReplaceType<DistributiveOmit<SectionSchedule, "sessionId" | "sectionId">, Moment | TimeOnlyMoment, Timestamp>;
 export type BunkDoc = Omit<Bunk, "bunkId" | "sessionId">;
 export type NightScheduleDoc = Omit<NightSchedule, "date" | "sessionId">;
-export type FreeplayDoc = Omit<Freeplay, "date" | "sessionId">;
+export type FreeplayDoc = ReplaceType<Omit<Freeplay, "freeplayId" | "sessionId">, Moment, Timestamp>;
 
 export type ProgramAreaDoc = Omit<ProgramArea, "id">;
 export type PostDoc = Omit<Post, "id">;

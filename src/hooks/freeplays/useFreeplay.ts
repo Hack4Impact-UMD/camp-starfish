@@ -2,16 +2,15 @@ import { getFreeplayDoc } from "@/data/firestore/freeplays";
 import { isNotFoundError } from "@/data/firestore/firestoreClientOperations";
 import { Freeplay } from "@/types/sessions/sessionTypes";
 import { useQuery, skipToken } from "@tanstack/react-query";
-import { Moment } from "moment";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
-export default function useFreeplay(sessionId: string | undefined, freeplayDate: Moment | undefined) {
-  const freeplayDateStr = freeplayDate?.format("YYYY-MM-DD");
+export default function useFreeplay(sessionId: string | undefined, freeplayId: UUIDV4 | undefined) {
   return useQuery({
-    queryKey: ["sessions", sessionId, "freeplays", freeplayDateStr],
+    queryKey: ["sessions", sessionId, "freeplays", freeplayId],
     // null when no freeplay has been made for that day yet
-    queryFn: sessionId && freeplayDate ? (async (): Promise<Freeplay | null> => {
+    queryFn: sessionId && freeplayId ? (async (): Promise<Freeplay | null> => {
       try {
-        return await getFreeplayDoc(sessionId, freeplayDate);
+        return await getFreeplayDoc(sessionId, freeplayId);
       } catch (error) {
         if (isNotFoundError(error)) return null;
         throw error;

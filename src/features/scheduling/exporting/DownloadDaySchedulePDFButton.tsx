@@ -2,7 +2,6 @@ import { PDFDownloadLink } from "@react-pdf/renderer";
 import DaySchedulePDF from "./DaySchedulePDF";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import useSection from "@/hooks/sections/useSection";
-import useFreeplay from "@/hooks/freeplays/useFreeplay";
 import { cloneElement, useMemo } from "react";
 import useSectionSchedule, { ScheduleVersion } from "@/hooks/schedules/useSectionSchedule";
 import { Attendee, Bunk, Freeplay, Section } from "@/types/sessions/sessionTypes";
@@ -17,6 +16,7 @@ import { isBundleSectionSchedule } from "@/types/scheduling/schedulingTypeGuards
 import useProgramAreaBatch from "@/hooks/programAreas/useProgramAreaBatch";
 import { Moment } from "moment";
 import useBunkList from "@/hooks/bunks/useBunkList";
+import useFreeplayList from "@/hooks/freeplays/useFreeplayList";
 
 const baseExportButton = <Button rightSection={<MdOpenInNew />}>EXPORT</Button>;
 
@@ -38,7 +38,7 @@ export default function DownloadDaySchedulePDFButton(
   const attendeesQuery = useAttendeeList(sessionId);
   const sectionQuery = useSection(sessionId, sectionId);
   const scheduleQuery = useSectionSchedule(sessionId, sectionId, true, scheduleVersion);
-  const freeplayQuery = useFreeplay(sessionId, date);
+  const freeplayQuery = useFreeplayList(sessionId, { where: [{ fieldPath: 'date', operation: ">=", value: date.clone().startOf('day') }, { fieldPath: 'date', operation: "<=", value: date.clone().endOf('day') }] });
   const bunksQuery = useBunkList(sessionId);
 
   const programAreaIds = useMemo(() => {
@@ -91,7 +91,7 @@ export default function DownloadDaySchedulePDFButton(
       attendees={attendeesQuery.data}
       section={sectionQuery.data}
       schedule={scheduleQuery.data}
-      freeplay={freeplayQuery.data}
+      freeplay={freeplayQuery.data[0] ?? null}
       programAreas={programAreasQuery.data}
       bunks={bunksQuery.data}
     />

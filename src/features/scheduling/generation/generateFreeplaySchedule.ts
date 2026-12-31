@@ -3,38 +3,38 @@ import { StaffAttendee, AdminAttendee, CamperAttendee, Freeplay, Post, Attendee 
 import { groupBy } from "@/utils/data/groupBy";
 import partition from "@/utils/data/partition";
 import shuffle from "@/utils/data/shuffle";
-import { Moment } from "moment";
 import { useMutation } from "@tanstack/react-query";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
 import { getUseFreeplayListOptions } from "@/hooks/freeplays/useFreeplayList";
 import { postListQueryOptions } from "@/hooks/posts/usePostList";
 import { getAttendeeName } from "@/features/scheduling/generation/schedulingUtils";
 import { ScheduleIssue, toScheduleValidationResult } from "@/features/scheduling/validation/scheduleIssues";
+import { UUIDV4 } from "@/types/utils/idTypes";
 
 interface UseGenerateFreeplayScheduleRequest {
   sessionId: string;
-  date: Moment;
+  freeplayId: UUIDV4;
 }
 
 export default function useGenerateFreeplaySchedule() {
   return useMutation({
     mutationFn: async (req: UseGenerateFreeplayScheduleRequest, { client }) => {
-      const { sessionId, date } = req;
+      const { sessionId, freeplayId } = req;
 
       const attendees = (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs);
       const posts = (await client.ensureInfiniteQueryData(postListQueryOptions())).pages.flatMap(page => page.docs);
-      const otherFreeplaysInSession = (await client.ensureInfiniteQueryData(getUseFreeplayListOptions(sessionId, {
-        where: [{ fieldPath: '__name__', operation: "!=", value: date.format("YYYY-MM-DD") }]
-      }))).pages.flatMap(page => page.docs);
+      const freeplays = (await client.ensureInfiniteQueryData(getUseFreeplayListOptions(sessionId))).pages.flatMap(page => page.docs);
+      const freeplay = freeplays.find(f => f.freeplayId === freeplayId);
+      if (!freeplay) { throw new Error("Freeplay does not exist."); }
+      const otherFreeplaysInSession = freeplays.filter(f => f.freeplayId !== freeplayId);
 
-      return generateFreeplaySchedule({ sessionId, date, attendees, posts, otherFreeplaysInSession });
+      return generateFreeplaySchedule({ freeplay, attendees, posts, otherFreeplaysInSession });
     }
   })
 }
 
 interface GenerateFreeplayScheduleRequest {
-  sessionId: string;
-  date: Moment;
+  freeplay: Freeplay;
   attendees: Attendee[];
   posts: Post[];
   otherFreeplaysInSession: Freeplay[];
@@ -71,7 +71,8 @@ export function generateFreeplaySchedule(req: GenerateFreeplayScheduleRequest): 
 }
 
 function attemptFreeplaySchedule(req: GenerateFreeplayScheduleRequest): GenerateFreeplayScheduleResult {
-  const { sessionId, date, attendees, posts, otherFreeplaysInSession } = req;
+  const { freeplay, attendees, posts, otherFreeplaysInSession } = req;
+  const { sessionId, freeplayId, date } = freeplay;
 
   const campers: CamperAttendee[] = [];
   const staff: StaffAttendee[] = [];
@@ -291,21 +292,22 @@ function attemptFreeplaySchedule(req: GenerateFreeplayScheduleRequest): Generate
     }
   } while (jobsByCounselorId !== previousJobs);
 
-  const freeplay: Freeplay = {
+  const newFreeplay: Freeplay = {
     sessionId,
+    freeplayId,
     date,
     buddies: {},
     posts: Object.fromEntries(posts.map(post => [post.id, []]))
   };
   jobsByCounselorId.forEach((job, counselorId) => {
     if ("postId" in job) {
-      freeplay.posts[job.postId].push(counselorId);
+      newFreeplay.posts[job.postId].push(counselorId);
     } else {
-      freeplay.buddies[counselorId] = job.camperIds;
+      newFreeplay.buddies[counselorId] = job.camperIds;
     }
   });
 
-  return { freeplay, issues: getFreeplayGaps(freeplay, posts, campers, buddyCandidatesById) };
+  return { freeplay: newFreeplay, issues: getFreeplayGaps(newFreeplay, posts, campers, buddyCandidatesById) };
 }
 
 function getFreeplayGaps(freeplay: Freeplay, posts: Post[], campers: CamperAttendee[], buddyCandidatesById: Record<number, Set<number>>): ScheduleIssue[] {
