@@ -154,6 +154,8 @@ interface CamperGridProps {
 export default function CamperGrid(props: CamperGridProps) {
   const { schedule, freeplay, campers, staff, bunks } = props;
 
+  const bunksById = toRecord(bunks, (bunk) => bunk.bunkId);
+
   campers.sort((a, b) => {
     if (a.bunkId === b.bunkId) {
       if (
@@ -167,10 +169,8 @@ export default function CamperGrid(props: CamperGridProps) {
         getFullName(b.snapshot.name),
       );
     }
-    return a.bunkId.localeCompare(b.bunkId);
+    return bunksById[a.bunkId].bunkNum - bunksById[b.bunkId].bunkNum;
   });
-
-  const bunksById = toRecord(bunks, (bunk) => bunk.bunkId);
 
   return (
     <View>

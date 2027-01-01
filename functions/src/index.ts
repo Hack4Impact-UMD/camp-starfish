@@ -4,6 +4,7 @@ import { processCamperCsv, processCounselorCsv } from "./features/personCsvProce
 import createActivity from "./features/scheduling/activities/createActivity"
 import createBlock from "./features/scheduling/blocks/createBlock";
 import { createAttendees, removeAttendee, updateAttendee } from "./features/sessions/attendees/attendeeManagement";
+import createBunk from "./features/sessions/bunks/createBunk";
 import { deleteSession } from "./features/sessions/sessionManagement";
 
 module.exports = {
@@ -14,6 +15,7 @@ module.exports = {
   createAttendees,
   createActivity,
   createBlock,
+  createBunk,
   removeAttendee,
   updateAttendee,
   deleteSession

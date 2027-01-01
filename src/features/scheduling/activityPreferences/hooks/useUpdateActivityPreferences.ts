@@ -7,10 +7,13 @@ import z from "zod";
 const IndividualAssignmentsUpdateActivityPreferencesKey = z.templateLiteral([UUIDV4Schema, '.', z.number(), '.', UUIDV4Schema]);
 const BunkAssignmentsUpdateActivityPreferencesKey = z.templateLiteral([UUIDV4Schema, '.', UUIDV4Schema, '.', UUIDV4Schema]);
 
+// Infinity means unranked, which z.number() doesn't accept
+const RankSchema = z.union([z.number(), z.literal(Infinity)]);
+
 const UpdateActivityPreferencesRequestSchema = z.object({
   sessionId: z.string(),
   sectionId: z.string(),
-  updates: z.union([z.record(IndividualAssignmentsUpdateActivityPreferencesKey, z.number()), z.record(BunkAssignmentsUpdateActivityPreferencesKey, z.number())])
+  updates: z.union([z.record(IndividualAssignmentsUpdateActivityPreferencesKey, RankSchema), z.record(BunkAssignmentsUpdateActivityPreferencesKey, RankSchema)])
 });
 type UpdateActivityPreferencesRequest = z.infer<typeof UpdateActivityPreferencesRequestSchema>;
 

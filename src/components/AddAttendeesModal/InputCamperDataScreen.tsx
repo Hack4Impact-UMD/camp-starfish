@@ -83,6 +83,8 @@ export default function InputCamperDataScreen(
         cell: ({ cell, row }) => (
           <Select
             data={bunks.sort((a, b) => a.bunkNum - b.bunkNum).map(bunk => ({ value: bunk.bunkId, label: `Bunk ${bunk.bunkNum}` }))}
+            placeholder={bunks.length === 0 ? "No bunks yet" : undefined}
+            disabled={bunks.length === 0}
             value={cell.getValue()}
             onChange={(val) => setBunkId(row.original.camperId, val)}
           />

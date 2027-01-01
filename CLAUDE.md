@@ -59,6 +59,7 @@ camp-starfish/
 ├── public/                # Static assets, font files
 ├── scripts/
 │   ├── generate-emulator-data.ts         # Faker-based seed
+│   ├── migrate-bunk-uuids.ts             # One-off migration of sessions from before #311 (see §10)
 │   └── generate-theme-override.ts        # Mantine → Tailwind tokens
 ├── src/                   # Next.js frontend (see §4)
 ├── test/emulatorData/     # Saved emulator state (auth, firestore, storage)
@@ -117,6 +118,7 @@ camp-starfish/
 - **`createAttendees`** (callable, ADMIN): adds people to a session; creates attendee docs, updates bunk docs, session attendee IDs, activity preferences and the days-off schedule in one transaction.
 - **`removeAttendee`** (callable, ADMIN): removes a person from a session; deletes their attendee doc and days off, and takes them out of bunk docs, session attendee IDs and camper activity preferences in one transaction. Schedules aren't rewritten: `SectionPage` warns ADMINs about people no longer in the session and offers REMOVE FROM SCHEDULE (then save and publish again).
 - **`updateAttendee`** (callable, ADMIN): changes a camper's bunk, age group and swim level, or a staff member's bunk and lead status (ADMIN attendees have nothing to update); keeps bunk docs, session attendee IDs and activity preferences in sync in one transaction. Schedules aren't rewritten.
+- **`createBunk`** (callable, ADMIN): adds an empty bunk to a session; refuses a bunk number the session already has. Sessions start without bunks, and campers and staff need one to be added.
 - **`deleteSession`** (callable, ADMIN): recursively deletes a session and all its subcollections.
 
 Data access lives in `functions/src/data/firestore/` on top of `firestoreAdminOperations.ts`. `adminDb` uses `ignoreUndefinedProperties`.
@@ -164,8 +166,8 @@ personDirectory/{page}            # { [personId]: { name, role } }, maintained b
 programAreas/{areaId}
 posts/{postId}
 sessions/{sessionId}              # name, startDate, endDate, attendeeIds { admins, staff, campers { NAV, OCP } }
-  ├─ attendees/{personId}         # CAMPER | STAFF | ADMIN snapshot + bunk, ageGroup, level, ...
-  ├─ bunks/{bunkNum}              # leadCounselorId (0 = none), counselorIds, camperIds
+  ├─ attendees/{personId}         # CAMPER | STAFF | ADMIN snapshot + bunkId, ageGroup, level, ...
+  ├─ bunks/{bunkId}               # UUID; bunkNum, leadCounselorId (0 = none), counselorIds, camperIds
   ├─ daysOffSchedule/daysOffSchedule
   ├─ nightSchedules/{YYYY-MM-DD}
   ├─ freeplays/{YYYY-MM-DD}
@@ -175,7 +177,7 @@ sessions/{sessionId}              # name, startDate, endDate, attendeeIds { admi
       └─ activityPreferences/activityPreferences
 ```
 
-Block times are stored as time-only values on 1970-01-01; a block repeats on each day of its section. Activity preferences are keyed by camper ID (bunk number for bunk jamboree), then by program area ID (bundle) or activity name (jamboree). Composite indexes are in `firestore.indexes.json`. Source of truth for shapes: `src/types/` and `src/data/firestore/types/documents.ts`. Days off are stored as `YYYY-MM-DD` strings (older documents have timestamps); use `formatCalendarDay` / `parseCalendarDay`.
+Block times are stored as time-only values on 1970-01-01; a block repeats on each day of its section. Bunks are referenced by bunk ID everywhere, and `bunkNum` is only for display. Activity preferences are keyed by block ID, then camper ID (bunk ID for bunk jamboree), then activity ID; an unranked activity is `Infinity` or missing. Composite indexes are in `firestore.indexes.json`. Source of truth for shapes: `src/types/` and `src/data/firestore/types/documents.ts`. Days off are stored as `YYYY-MM-DD` strings (older documents have timestamps); use `formatCalendarDay` / `parseCalendarDay`.
 
 ### Decisions that may change
 
@@ -250,6 +252,14 @@ npm run generate:theme  # after editing src/styles/globalTheme.ts
 npx tsx scripts/generate-emulator-data.ts
 ```
 (See `scripts/generate-emulator-data.ts` — uses `@faker-js/faker` to seed users, sessions, sections, schedules.)
+
+### Migrate sessions from before #311
+Sessions created before bunks and activity preferences were keyed by UUIDs don't load until they're migrated:
+```bash
+# Dry run. Add --write to migrate.
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npx tsx scripts/migrate-bunk-uuids.ts --project camp-starfish
+```
+Without the emulator variable it needs `--real-project <id>` as well. See the comment at the top of the script.
 
 ### Tests
 There is **no unit test framework wired up** (no Jest/Vitest config, no `.test.*` files). Validation is currently manual against the Firebase emulator. `firebase-functions-test ^3.1.0` is installed in `functions/` but no test files exist there yet.

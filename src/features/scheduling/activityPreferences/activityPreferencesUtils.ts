@@ -2,7 +2,7 @@
 // @ts-nocheck - disabling since there's a bunch of issues in this file, will address later
 
 import { isBundleSectionSchedule, isBunkJamboreeSectionSchedule } from "@/types/scheduling/schedulingTypeGuards";
-import { ActivityPreferences, BlockActivityPreferences, SectionSchedule } from "@/types/scheduling/schedulingTypes";
+import { ActivityPreferences, AssigneeActivityPreferences, BlockActivityPreferences, SectionSchedule } from "@/types/scheduling/schedulingTypes";
 import { getActivityName, getBlockIndexFromNum, getBlocksInOrder } from "@/types/scheduling/schedulingUtils";
 import { AGE_GROUPS, AgeGroup, Attendee, Bunk, CamperAttendee } from "@/types/sessions/sessionTypes";
 import { UUIDV4 } from "@/types/utils/idTypes";
@@ -96,9 +96,9 @@ export function getOwn<T>(record: Record<string, T> | undefined, key: string): T
 }
 
 /** Sorts higher choices first. Activities without a stored rank sort the same as ones stored as unranked. */
-export function compareRanks(ranks: Record<string, number>, keyA: string, keyB: string): number {
-  const rankA = getOwn(ranks, keyA) ?? UNRANKED;
-  const rankB = getOwn(ranks, keyB) ?? UNRANKED;
+export function compareRanks(ranks: AssigneeActivityPreferences, activityIdA: UUIDV4, activityIdB: UUIDV4): number {
+  const rankA = ranks[activityIdA] ?? UNRANKED;
+  const rankB = ranks[activityIdB] ?? UNRANKED;
   return rankA === rankB ? 0 : rankA - rankB;
 }
 

@@ -205,6 +205,7 @@ function DaysOffEditor(props: DaysOffEditorProps) {
       ? getFullName(counselor.snapshot.name)
       : `#${counselorId}`;
   };
+  const getBunkNum = (bunkId: UUIDV4) => bunksById[bunkId].bunkNum;
 
   const isBusy = generateMutation.isPending || saveMutation.isPending;
 
@@ -385,7 +386,7 @@ function DaysOffEditor(props: DaysOffEditorProps) {
         <Alert color="yellow" title="Check these days off">
           <ul className="list-disc pl-5">
             {warnings.map((warning, index) => (
-              <li key={index}>{getDaysOffWarningMessage(warning, getName)}</li>
+              <li key={index}>{getDaysOffWarningMessage(warning, getName, getBunkNum)}</li>
             ))}
           </ul>
         </Alert>

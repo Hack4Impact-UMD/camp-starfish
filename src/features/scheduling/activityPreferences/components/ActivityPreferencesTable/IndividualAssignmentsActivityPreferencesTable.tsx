@@ -16,7 +16,7 @@ import {
 } from "@/types/scheduling/schedulingTypeGuards";
 import { UUIDV4 } from "@/types/utils/idTypes";
 import { ActivityPreferencesFormValueSchema, IndividualAssignmentsActivityPreferencesFormDataSchema, IndividualAssignmentsActivityPreferencesFormKey } from "./formValidators";
-import { objectEntries, objectKeys } from "@/utils/types/typeUtils";
+import { objectEntries, objectKeys, objectValues } from "@/utils/types/typeUtils";
 import { objectEntriesWithNumberKeys } from "@/utils/stringUtils";
 import useUpdateActivityPreferences from "../../hooks/useUpdateActivityPreferences";
 import { useForm } from "@tanstack/react-form";
@@ -81,6 +81,15 @@ export default function IndividualAssignmentsActivityPreferencesTable(
     IndividualAssignmentsActivityPreferencesFormKey,
     number | string
   > = {};
+  // Campers without saved preferences still need a valid (empty) value, or the form can't be saved
+  objectValues(sectionSchedule.blocks).forEach((block) =>
+    objectEntries(block.activities).forEach(([activityId, activity]) => {
+      if (isBundleActivity(activity) && activity.ageGroup !== ageGroup) return;
+      camperIds.forEach(
+        (camperId) => (defaultValues[`${camperId}_${activityId}`] = ""),
+      );
+    }),
+  );
   objectEntries(activityPreferences.blocks).forEach(([blockId, blockPrefs]) =>
     objectEntriesWithNumberKeys(blockPrefs).forEach(
       ([camperId, camperPrefs]) => {

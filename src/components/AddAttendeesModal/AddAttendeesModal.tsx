@@ -1,4 +1,4 @@
-import { Stepper } from "@mantine/core";
+import { Alert, Stepper } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import SelectAttendeesScreen from "./SelectAttendeesScreen";
 import InputCamperDataScreen from "./InputCamperDataScreen";
@@ -11,6 +11,7 @@ import LoadingPage from "@/app/loading";
 import { ErrorBoundary } from "react-error-boundary";
 import ErrorPage from "@/app/error";
 import ConfirmationScreen from "./ConfirmationScreen";
+import useBunkList from "@/hooks/bunks/useBunkList";
 
 interface AddAttendeesModalProps {
   sessionId: string;
@@ -19,6 +20,7 @@ interface AddAttendeesModalProps {
 export function AddAttendeesModal(props: AddAttendeesModalProps) {
   const { sessionId } = props;
   const activeStep = useActiveStep();
+  const { data: bunks } = useBunkList(sessionId);
   return (
     <ErrorBoundary
       fallbackRender={({ error }) => (
@@ -27,6 +29,12 @@ export function AddAttendeesModal(props: AddAttendeesModalProps) {
         />
       )}
     >
+      {bunks?.length === 0 && (
+        <Alert color="warning" title="This session has no bunks" mb="md">
+          Campers and staff need a bunk. Close this window and add one with
+          &quot;Add Bunk&quot; first. Admins can be added without one.
+        </Alert>
+      )}
       <Suspense fallback={<LoadingPage />}>
         <Stepper active={activeStep} allowNextStepsSelect={false}>
           <Stepper.Step label="Select Attendees">

@@ -30,11 +30,13 @@ import {
   ColumnDef,
   getPaginationRowModel,
 } from "@tanstack/react-table";
-import { MdPersonAdd, MdSearch } from "react-icons/md";
+import { MdBed, MdPersonAdd, MdSearch } from "react-icons/md";
 import LoadingPage from "@/app/loading";
 import useDaysOffSchedule from "@/hooks/daysOffSchedules/useDaysOffSchedule";
 import useSession from "@/hooks/sessions/useSession";
 import openAddAttendeesModal from "@/components/AddAttendeesModal/AddAttendeesModal";
+import openAddBunkModal from "@/features/sessions/attendees/components/AddBunkModal";
+import useBunkList from "@/hooks/bunks/useBunkList";
 import { programAreaListQueryOptions } from "@/hooks/programAreas/useProgramAreaList";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import useNotifications from "@/features/notifications/useNotifications";
@@ -72,6 +74,7 @@ export default function AttendeesTable({
   // Only ADMINs can change attendees (enforced by firestore.rules); everyone else gets a view-only directory
   const { role } = useAuth();
   const canEdit = role === "ADMIN";
+  const { data: bunks } = useBunkList(sessionId, {}, canEdit);
 
   const [selectedRole, setSelectedRole] = useState<AttendeeRole>(DEFAULT_ROLE);
   const [sortNameOption, setSortNameOption] = useState<string | null>(null);
@@ -453,15 +456,27 @@ export default function AttendeesTable({
           )}
         </Group>
         {canEdit && (
-          <Tooltip label="Add Attendees">
-            <ActionIcon
-              color="aqua"
-              aria-label="Add Attendees"
-              onClick={() => openAddAttendeesModal(sessionId)}
-            >
-              <MdPersonAdd size={30} />
-            </ActionIcon>
-          </Tooltip>
+          <Group gap="xs" wrap="nowrap">
+            <Tooltip label="Add Bunk">
+              <ActionIcon
+                color="aqua"
+                aria-label="Add Bunk"
+                disabled={!bunks}
+                onClick={() => bunks && openAddBunkModal({ sessionId, bunks })}
+              >
+                <MdBed size={30} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Add Attendees">
+              <ActionIcon
+                color="aqua"
+                aria-label="Add Attendees"
+                onClick={() => openAddAttendeesModal(sessionId)}
+              >
+                <MdPersonAdd size={30} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
         )}
       </Flex>
 

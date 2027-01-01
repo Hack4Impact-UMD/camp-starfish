@@ -55,6 +55,12 @@ export default function BunkActivityActivityPreferencesTable(
     BunkAssignmentsActivityPreferencesFormKey,
     number | string
   > = {};
+  // Bunks without saved preferences still need a valid (empty) value, or the form can't be saved
+  bunks.forEach((bunk) =>
+    objectKeys(blockIdByActivityId).forEach(
+      (activityId) => (defaultValues[`${bunk.bunkId}_${activityId}`] = ""),
+    ),
+  );
   objectValues(activityPreferences.blocks).forEach((blockPrefs) =>
     objectEntries(blockPrefs).forEach(([bunkId, bunkPrefs]) =>
       objectEntries(bunkPrefs).forEach(

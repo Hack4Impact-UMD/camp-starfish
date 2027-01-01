@@ -174,12 +174,12 @@ export function validateSectionSchedule(input: ValidateSectionScheduleInput) {
       }
 
       if ("bunkIds" in activity) {
-        const seen = new Set<number>();
+        const seen = new Set<UUIDV4>();
 
         for (const bunkId of activity.bunkIds) {
           const bunk = bunksById[bunkId];
           if (seen.has(bunkId)) {
-            add("DUPLICATE_ASSIGNMENT", `Bunk ${bunk.bunkNum} is repeated in ${activity.name}.`, { ...context, bunkId });
+            add("DUPLICATE_ASSIGNMENT", `${bunk ? `Bunk ${bunk.bunkNum}` : "Unknown bunk"} is repeated in ${activity.name}.`, { ...context, bunkId });
             continue;
           }
 
