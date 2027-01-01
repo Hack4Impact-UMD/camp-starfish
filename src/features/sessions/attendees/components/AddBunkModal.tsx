@@ -1,6 +1,6 @@
 import { Button, NumberInput } from "@mantine/core";
 import { modals } from "@mantine/modals";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import useCreateBunk from "@/hooks/bunks/useCreateBunk";
 import { CreateBunkRequestSchema } from "@/hooks/bunks/types";
 import { Bunk } from "@/types/sessions/sessionTypes";
@@ -18,15 +18,21 @@ function AddBunkModal(props: AddBunkModalProps) {
     Math.max(0, ...bunks.map((bunk) => bunk.bunkNum)) + 1,
   );
   const createBunkMutation = useCreateBunk();
+  // A second click can come before isPending disables the button
+  const isSubmitted = useRef(false);
 
   const request = CreateBunkRequestSchema.safeParse({ sessionId, bunkNum });
   const isTaken = bunks.some((bunk) => bunk.bunkNum === bunkNum);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!request.success || isTaken) return;
+    if (!request.success || isTaken || isSubmitted.current) return;
+    isSubmitted.current = true;
     createBunkMutation.mutate(request.data, {
       onSuccess: () => modals.close(ADD_BUNK_MODAL_ID),
+      onError: () => {
+        isSubmitted.current = false;
+      },
     });
   };
 
