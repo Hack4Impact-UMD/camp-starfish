@@ -14,13 +14,14 @@
  *
  * Run it while nobody is using the app. Documents changed while it runs aren't overwritten: that session fails and can be
  * run again. Data that is already converted is left alone, so it's safe to run any number of times. A new bunk ID is
- * derived from the session ID and bunk number, so a rerun after a failure finds the same bunks again.
+ * derived from the session ID and bunk number, so a rerun after a failure finds the same bunks again. If either copy of
+ * a bunk was changed in between, the session is skipped until the outdated copy is deleted by hand.
  *
  * A session with ranks or assignments that can't be converted is reported and skipped. --drop-unmapped converts it
  * without them. Other options: --session <id> for a single session.
  */
 import { createHash } from "node:crypto";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { initializeApp } from "firebase-admin/app";
 import { DocumentData, DocumentReference, DocumentSnapshot, FieldValue, Firestore, getFirestore, UpdateData } from "firebase-admin/firestore";
 import { v4 } from "uuid";
@@ -100,8 +101,16 @@ function planBunks(sessionRef: DocumentReference, bunks: DocumentSnapshot[], att
       plan.blockers.push(`bunk ${bunkNum} exists twice: as ${bunk.ref.path} and as ${existingId}`);
       continue;
     }
+    const newData = { ...bunk.data(), bunkNum };
     // It exists already if an earlier run stopped partway
-    if (existingId === undefined) plan.creates.push({ ref: bunksRef.doc(bunkId), data: { ...bunk.data(), bunkNum } });
+    const existingData = bunks.find(({ id }) => id === existingId)?.data();
+    if (existingData === undefined) {
+      plan.creates.push({ ref: bunksRef.doc(bunkId), data: newData });
+    } else if (!isDeepStrictEqual(existingData, newData)) {
+      plan.blockers.push(`bunk ${bunkNum} was changed after an earlier run copied it. Delete the outdated copy and run this again:\n`
+        + `    old: ${bunk.ref.path} ${JSON.stringify(newData)}\n    new: ${bunksRef.doc(bunkId).path} ${JSON.stringify(existingData)}`);
+      continue;
+    }
     bunkIdByNum.set(bunkNum, bunkId);
     plan.deletes.push(bunk);
   }
