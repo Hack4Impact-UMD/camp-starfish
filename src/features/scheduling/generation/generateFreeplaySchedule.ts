@@ -5,7 +5,7 @@ import partition from "@/utils/data/partition";
 import shuffle from "@/utils/data/shuffle";
 import { useMutation } from "@tanstack/react-query";
 import { attendeeListQueryOptions } from "@/hooks/attendees/useAttendeeList";
-import { getUseFreeplayListOptions } from "@/hooks/freeplays/useFreeplayList";
+import freeplayListQueryOptions from "@/features/scheduling/freeplays/hooks/freeplayListQueryOptions";
 import { postListQueryOptions } from "@/hooks/posts/usePostList";
 import { getAttendeeName } from "@/features/scheduling/generation/schedulingUtils";
 import { ScheduleIssue, toScheduleValidationResult } from "@/features/scheduling/validation/scheduleIssues";
@@ -23,7 +23,7 @@ export default function useGenerateFreeplaySchedule() {
 
       const attendees = (await client.ensureInfiniteQueryData(attendeeListQueryOptions(sessionId))).pages.flatMap(page => page.docs);
       const posts = (await client.ensureInfiniteQueryData(postListQueryOptions())).pages.flatMap(page => page.docs);
-      const freeplays = (await client.ensureInfiniteQueryData(getUseFreeplayListOptions(sessionId))).pages.flatMap(page => page.docs);
+      const freeplays = (await client.ensureInfiniteQueryData(freeplayListQueryOptions(sessionId))).pages.flatMap(page => page.docs);
       const freeplay = freeplays.find(f => f.freeplayId === freeplayId);
       if (!freeplay) { throw new Error("Freeplay does not exist."); }
       const otherFreeplaysInSession = freeplays.filter(f => f.freeplayId !== freeplayId);

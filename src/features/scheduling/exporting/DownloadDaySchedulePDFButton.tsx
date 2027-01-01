@@ -3,8 +3,15 @@ import DaySchedulePDF from "./DaySchedulePDF";
 import useAttendeeList from "@/hooks/attendees/useAttendeeList";
 import useSection from "@/hooks/sections/useSection";
 import { cloneElement, useMemo } from "react";
-import useSectionSchedule, { ScheduleVersion } from "@/hooks/schedules/useSectionSchedule";
-import { Attendee, Bunk, Freeplay, Section } from "@/types/sessions/sessionTypes";
+import useSectionSchedule, {
+  ScheduleVersion,
+} from "@/hooks/schedules/useSectionSchedule";
+import {
+  Attendee,
+  Bunk,
+  Freeplay,
+  Section,
+} from "@/types/sessions/sessionTypes";
 import {
   ProgramArea,
   SectionSchedule,
@@ -16,7 +23,8 @@ import { isBundleSectionSchedule } from "@/types/scheduling/schedulingTypeGuards
 import useProgramAreaBatch from "@/hooks/programAreas/useProgramAreaBatch";
 import { Moment } from "moment";
 import useBunkList from "@/hooks/bunks/useBunkList";
-import useFreeplayList from "@/hooks/freeplays/useFreeplayList";
+import freeplayListQueryOptions from "@/features/scheduling/freeplays/hooks/freeplayListQueryOptions";
+import { useInfiniteQuery } from "@tanstack/react-query";
 
 const baseExportButton = <Button rightSection={<MdOpenInNew />}>EXPORT</Button>;
 
@@ -33,12 +41,38 @@ interface DownloadDaySchedulePDFButtonProps {
 export default function DownloadDaySchedulePDFButton(
   props: DownloadDaySchedulePDFButtonProps,
 ) {
-  const { sessionId, sectionId, date, disabled = false, scheduleVersion = "draft" } = props;
+  const {
+    sessionId,
+    sectionId,
+    date,
+    disabled = false,
+    scheduleVersion = "draft",
+  } = props;
 
   const attendeesQuery = useAttendeeList(sessionId);
   const sectionQuery = useSection(sessionId, sectionId);
-  const scheduleQuery = useSectionSchedule(sessionId, sectionId, true, scheduleVersion);
-  const freeplayQuery = useFreeplayList(sessionId, { where: [{ fieldPath: 'date', operation: ">=", value: date.clone().startOf('day') }, { fieldPath: 'date', operation: "<=", value: date.clone().endOf('day') }] });
+  const scheduleQuery = useSectionSchedule(
+    sessionId,
+    sectionId,
+    true,
+    scheduleVersion,
+  );
+  const freeplayQuery = useInfiniteQuery(
+    freeplayListQueryOptions(sessionId, {
+      where: [
+        {
+          fieldPath: "date",
+          operation: ">=",
+          value: date.clone().startOf("day"),
+        },
+        {
+          fieldPath: "date",
+          operation: "<=",
+          value: date.clone().endOf("day"),
+        },
+      ],
+    }),
+  );
   const bunksQuery = useBunkList(sessionId);
 
   const programAreaIds = useMemo(() => {
@@ -80,9 +114,8 @@ export default function DownloadDaySchedulePDFButton(
     sectionQuery.status === "pending" ||
     scheduleQuery.status === "pending" ||
     // Without program areas to load, the query is disabled and stays pending
-    (programAreaIds.length > 0 &&
-      programAreasQuery.status === "pending")
-    || bunksQuery.status === "pending"
+    (programAreaIds.length > 0 && programAreasQuery.status === "pending") ||
+    bunksQuery.status === "pending"
   ) {
     return cloneElement(baseExportButton, { loading: true });
   }
@@ -114,9 +147,9 @@ function DownloadDaySchedulePDFButtonContent(
 
   const { admins, staff, campers } = useMemo(
     () => ({
-      staff: attendees.filter(att => att.role === "STAFF"),
-      admins: attendees.filter(att => att.role === "ADMIN"),
-      campers: attendees.filter(att => att.role === "CAMPER")
+      staff: attendees.filter((att) => att.role === "STAFF"),
+      admins: attendees.filter((att) => att.role === "ADMIN"),
+      campers: attendees.filter((att) => att.role === "CAMPER"),
     }),
     [attendees],
   );
