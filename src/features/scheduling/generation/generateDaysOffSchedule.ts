@@ -8,6 +8,8 @@ import partition from "@/utils/data/partition";
 import shuffle from "@/utils/data/shuffle";
 import { toRecord } from "@/utils/data/toRecord";
 import { isDayInRange } from "@/utils/timeUtils";
+import { UUIDV4 } from "@/types/utils/idTypes";
+import { objectEntries } from "@/utils/types/typeUtils";
 import { useMutation } from "@tanstack/react-query";
 import { Moment } from "moment";
 
@@ -33,7 +35,7 @@ export type DaysOffWarning =
   | { code: "NO_COUNSELORS" }
   | { code: "COUNSELORS_WITHOUT_ANY_DAY_OFF"; counselorIds: number[] }
   | { code: "COUNSELORS_WITHOUT_DAY_OFF"; week: SessionWeek; counselorIds: number[] }
-  | { code: "BUNK_WITHOUT_COUNSELORS"; day: Moment; bunk: number }
+  | { code: "BUNK_WITHOUT_COUNSELORS"; day: Moment; bunkId: UUIDV4 }
   | { code: "SECTION_WITHOUT_COUNSELORS"; section: DaysOffSection }
   | { code: "SECTION_WITHOUT_ADMINS"; section: DaysOffSection }
   | { code: "PROGRAM_AREA_WITHOUT_COUNSELORS"; section: DaysOffSection; programAreaId: string; counselorIds: number[] }
@@ -238,9 +240,9 @@ export function getDaysOffWarnings(schedule: DaysOffSchedule, context: DaysOffSc
 
   const staffByBunk = groupBy(counselors.filter(isStaffAttendee), staff => staff.bunkId);
   for (const day of sessionDays) {
-    for (const [bunk, staff] of Object.entries(staffByBunk)) {
+    for (const [bunkId, staff] of objectEntries(staffByBunk)) {
       if (staff.every(staffer => isOff(staffer.attendeeId, day))) {
-        warnings.push({ code: "BUNK_WITHOUT_COUNSELORS", day, bunk: Number(bunk) });
+        warnings.push({ code: "BUNK_WITHOUT_COUNSELORS", day, bunkId });
       }
     }
   }
