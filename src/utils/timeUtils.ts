@@ -36,3 +36,5 @@ export function isTimeOnlyMoment(moment: Moment): moment is TimeOnlyMoment {
 }
 
 export const hoursMinutesRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const MomentSchema = z.preprocess(val => isMoment(val) ? val.toDate() : null, z.date()).transform(val => moment(val));

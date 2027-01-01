@@ -1,10 +1,11 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getSessionDoc } from "@/data/firestore/sessions";
+import { Transaction } from "firebase/firestore";
 
-export function sessionQueryOptions(sessionId: string) {
+export function sessionQueryOptions(sessionId: string, tx?: Transaction) {
   return queryOptions({
     queryKey: ["sessions", sessionId],
-    queryFn: async () => getSessionDoc(sessionId),
+    queryFn: async () => getSessionDoc(sessionId, tx),
   });
 }
 
