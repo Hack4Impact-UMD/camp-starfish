@@ -9,5 +9,5 @@ export default async function SectionRoute(props: {
   params: Promise<SectionRouteParams>;
 }) {
   const { sessionId, sectionId } = await props.params;
-  redirect(`/sessions/${sessionId}/${sectionId}/schedule`);
+  redirect(`/sessions/${sessionId}/sections/${sectionId}/schedule`);
 }

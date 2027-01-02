@@ -30,7 +30,7 @@ export default function SectionLayout(props: SectionLayoutProps) {
   const pathSegments = usePathname().split('/');
   const tabName = pathSegments[pathSegments.length - 1];
   const sectionTabLink = (tabName: string) =>
-    `/sessions/${sessionId}/${sectionId}/${tabName}`;
+    `/sessions/${sessionId}/sections/${sectionId}/${tabName}`;
 
   if (isCommonSection(sectionQuery.data)) return <p>Common Section provided</p>;
 

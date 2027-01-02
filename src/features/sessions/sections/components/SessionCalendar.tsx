@@ -272,7 +272,7 @@ function SessionCalendarContent(props: SessionCalendarContentProps) {
         onEventClick={(event) => {
           const section = event.payload as Section;
           if (section.type !== "COMMON") {
-            router.push(`/sessions/${session.id}/${section.id}`);
+            router.push(`/sessions/${session.id}/sections/${section.id}`);
           } else if (canEdit) {
             // COMMON sections have no schedule page to open
             openUpdateSectionModal(section.id);
